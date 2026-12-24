@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { AtlasPanel } from "./ui/atlas-panel.tsx";
+import { FlareXPanel } from "./ui/flarex-panel.tsx";
 import "./styles.css";
 
-createRoot(document.getElementById("root")!).render(<AtlasPanel />);
+createRoot(document.getElementById("root")!).render(<FlareXPanel />);

@@ -3,13 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { buildResultPresentation } from "@eureka-atlas/result-format";
-import { prisma } from "@eureka-atlas/database";
+import { buildResultPresentation } from "@flarex/result-format";
+import { prisma } from "@flarex/database";
 import type {
   SemanticSearchRequest,
   ExternalQueryRequest,
   ExternalDimensionValuesRequest,
-} from "@eureka-atlas/types" with { "resolution-mode": "import" };
+} from "@flarex/types" with { "resolution-mode": "import" };
 import {
   ExternalContractService,
   ExternalOperationId,
@@ -20,7 +20,7 @@ import { AgentSessionsService } from "./agent-sessions.service";
 import { contextProperties, readContext } from "./mcp-context";
 import { timed, type McpTimings } from "./mcp-timing";
 import { waitForMcpQuery } from "./mcp-query-wait";
-import type { ExternalQueryTask } from "@eureka-atlas/types" with {
+import type { ExternalQueryTask } from "@flarex/types" with {
   "resolution-mode": "import",
 };
 

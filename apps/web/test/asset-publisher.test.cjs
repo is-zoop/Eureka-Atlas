@@ -10,7 +10,7 @@ function load(relative, react) {
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const mod = { exports: {} };
   const localRequire = name => {
-    if (name === "@eureka-atlas/types") return require(name);
+    if (name === "@flarex/types") return require(name);
     if (name === "@/lib/auth") return { useAuth: () => ({ user: { role_code: "ADMIN" } }) };
     if (name === "@/lib/use-list-view") return { useListView: () => ({ search: "", query: "", params: new URLSearchParams(), field: "space", setSearch() {}, setField() {}, update() {}, reset() {}, canReset: false }) };
     if (name === "react") return react;
@@ -39,11 +39,11 @@ function text(node) {
 test("assets show published business descriptions with truncation and tooltips alongside publisher names", () => {
   const description = "治理后发布的业务描述，包含订单、商品、销售金额等信息。".repeat(20);
   const rows = [
-    { id: "A", name: "table_a", type: "MANAGED_TABLE", comment: "原始表注释", businessName: "订单明细", businessDescription: description, space: "space", columnCount: 2, updatedAt: "2026-10-09", lastUpdatedBy: "发布人乙", governanceStatus: "COMPLETED", hasPackage: true },
-    { id: "B", name: "table_b", type: "MANAGED_TABLE", comment: "未治理的原始注释", businessName: null, businessDescription: null, space: "space", columnCount: 2, updatedAt: "2026-10-09", lastUpdatedBy: null, governanceStatus: "UNGOVERNED", hasPackage: false },
-    { id: "C", name: "table_c", type: "MANAGED_TABLE", businessName: "历史订单", businessDescription: "", space: "space", columnCount: 2, updatedAt: "2026-10-09", lastUpdatedBy: null, governanceStatus: "COMPLETED", hasPackage: false },
-    { id: "D", name: "table_d", type: "MANAGED_TABLE", comment: "草稿的原始注释", businessName: null, businessDescription: null, space: "space", columnCount: 2, updatedAt: "2026-10-09", lastUpdatedBy: null, governanceStatus: "DRAFT", hasPackage: false },
-    { id: "E", name: "table_e", type: "MANAGED_TABLE", comment: null, businessName: null, businessDescription: null, space: "space", columnCount: 2, updatedAt: "2026-10-09", lastUpdatedBy: null, governanceStatus: "UNGOVERNED", hasPackage: false },
+    { id: "A", name: "table_a", type: "TABLE", comment: "原始表注释", businessName: "订单明细", businessDescription: description, space: "space", columnCount: 2, updatedAt: "2026-10-09", lastUpdatedBy: "发布人乙", governanceStatus: "COMPLETED", hasPackage: true },
+    { id: "B", name: "table_b", type: "TABLE", comment: "未治理的原始注释", businessName: null, businessDescription: null, space: "space", columnCount: 2, updatedAt: "2026-10-09", lastUpdatedBy: null, governanceStatus: "UNGOVERNED", hasPackage: false },
+    { id: "C", name: "table_c", type: "TABLE", businessName: "历史订单", businessDescription: "", space: "space", columnCount: 2, updatedAt: "2026-10-09", lastUpdatedBy: null, governanceStatus: "COMPLETED", hasPackage: false },
+    { id: "D", name: "table_d", type: "TABLE", comment: "草稿的原始注释", businessName: null, businessDescription: null, space: "space", columnCount: 2, updatedAt: "2026-10-09", lastUpdatedBy: null, governanceStatus: "DRAFT", hasPackage: false },
+    { id: "E", name: "table_e", type: "VIEW", comment: null, businessName: null, businessDescription: null, space: "space", columnCount: 2, updatedAt: "2026-10-09", lastUpdatedBy: null, governanceStatus: "UNGOVERNED", hasPackage: false },
   ];
   let stateIndex = 0;
   const react = {
@@ -56,8 +56,7 @@ test("assets show published business descriptions with truncation and tooltips a
   const nodes = flatten(tree);
   assert.equal(nodes.find(node => node.type === "InputGroupInput").props.placeholder, "搜索表名、业务名称、注释或业务描述");
   const headers = nodes.filter(node => node.type === "TableHead");
-  assert.equal(headers.length, 9);
-  assert.deepEqual(headers.slice(0, 3).map(text), ["表名称", "业务描述", "数据空间"]);
+  assert.deepEqual(headers.map(text), ["表名称", "业务描述", "治理状态", "数据空间", "对象类型", "字段数量", "存储用量", "更新时间", "最近更新人", "操作"]);
   assert.ok(nodes.find(node => node.type === "Table").props.className.includes("table-fixed"));
   const tooltip = nodes.find(node => node.type === "Tooltip");
   const trigger = flatten(tooltip).find(node => node.type === "TooltipTrigger");
@@ -73,6 +72,8 @@ test("assets show published business descriptions with truncation and tooltips a
   assert.match(content.props.className, /break-words/);
   assert.equal(nodes.filter(node => node.type === "Tooltip").length, 1);
   const assetRows = nodes.filter(node => node.type === "tr" && node.props.className === "group");
+  assert.equal(assetRows[0].props.children[2].props.children.props.status, "COMPLETED");
+  assert.equal(text(assetRows[0].props.children[3]), "space");
   assert.equal(text(assetRows[0].props.children[0]), "table_a订单明细");
   assert.equal(text(assetRows[1].props.children[0]), "table_b未治理的原始注释");
   assert.equal(text(assetRows[2].props.children[0]), "table_c历史订单");

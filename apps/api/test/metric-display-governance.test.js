@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {GovernanceWorkspaceService}=require('../dist/governance/governance-workspace.service');
 const {buildSemanticPackage}=require('../dist/package/builder/semantic-package.builder');
 const {QueryCompilerService}=require('../dist/query/query-compiler.service');
-const {buildResultPresentation}=require('@eureka-atlas/result-format');
+const {buildResultPresentation}=require('@flarex/result-format');
 const now=new Date();
 const source=()=>({table:{id:'table',name:'facts',updatedAt:now,metaProject:{name:'dw',updatedAt:now,dataSource:{id:'src',name:'仓库',type:'MAXCOMPUTE',updatedAt:now}},semantic:{id:'s',businessName:'事实',description:'用于单位验证',grain:'rate',queryConfig:{},updatedAt:now},columns:[{id:'r',name:'rate',status:'ACTIVE',normalizedType:'DECIMAL',dataType:'decimal',updatedAt:now,semantic:{id:'cs',metricName:'比率',semanticType:'METRIC',aggregation:'AVG',unit:'%',updatedAt:now,metricCatalogBindings:[]}}],semanticMetrics:[]}});
 test('governance and formal Package only require the existing unit, not an extra format config',()=>{

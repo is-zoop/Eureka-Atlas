@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { createSessionStore } from './session-store.mjs';
 
 export const PORT = 3891;
-const COOKIE = 'atlas_wps_session';
-const UPSTREAM_COOKIE = 'eureka_atlas_session';
+const COOKIE = 'flarex_wps_session';
+const UPSTREAM_COOKIE = 'flarex_session';
 const digest = value => createHash('sha256').update(value).digest('hex');
 export function validateOrigin(value) {
   const url = new URL(value);
   if (url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
       (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))) {
-    throw new Error('Atlas 地址必须为 HTTPS 服务根地址，或本机 HTTP 地址');
+    throw new Error('FlareX 地址必须为 HTTPS 服务根地址，或本机 HTTP 地址');
   }
   return url.origin;
 }
@@ -40,7 +40,7 @@ async function body(req) {
   }
   return Buffer.concat(chunks);
 }
-export function createAtlasServer({ origin, root, port = PORT, timeout = 12_000, sessionStore }) {
+export function createFlareXServer({ origin, root, port = PORT, timeout = 12_000, sessionStore }) {
   origin = validateOrigin(origin);
   const sessions = new Map();
   let remembered;
@@ -62,7 +62,7 @@ export function createAtlasServer({ origin, root, port = PORT, timeout = 12_000,
     const host = req.headers.host;
     if (host !== `127.0.0.1:${port}` || req.headers['sec-fetch-site'] === 'cross-site' ||
         (req.headers.origin && req.headers.origin !== `http://${host}`)) {
-      json(res, 403, '不允许跨站访问 Atlas 本地助手'); return;
+      json(res, 403, '不允许跨站访问 FlareX 本地助手'); return;
     }
     try {
       const url = new URL(req.url, `http://${host}`);
@@ -80,7 +80,7 @@ export function createAtlasServer({ origin, root, port = PORT, timeout = 12_000,
         const logout = url.pathname === '/api/auth/logout';
         const restore = url.pathname === '/api/auth/restore';
         const session = (key && sessions.get(key)) || ((restore || logout) && sessions.get(remembered));
-        if (!login && !logout && !session) { clearCookie(res); json(res, 401, '请先登录 Atlas'); return; }
+        if (!login && !logout && !session) { clearCookie(res); json(res, 401, '请先登录 FlareX'); return; }
         const payload = req.method === 'POST' ? await body(req) : undefined;
         const upstreamUrl = new URL(restore ? '/api/auth/me' : url.pathname + url.search, origin);
         const transport = upstreamUrl.protocol === 'https:' ? https : http;
@@ -94,18 +94,18 @@ export function createAtlasServer({ origin, root, port = PORT, timeout = 12_000,
             if (size > 16 * 1024 * 1024) { upstream.destroy(new Error('response limit')); return; }
             chunks.push(chunk);
           });
-          response.on('error', () => { if (!res.writableEnded) json(res, 503, 'Atlas 响应中断，请重试'); });
+          response.on('error', () => { if (!res.writableEnded) json(res, 503, 'FlareX 响应中断，请重试'); });
           response.on('end', () => { void (async () => {
             if (res.writableEnded) return;
             const status = response.statusCode ?? 503;
-            if (status >= 300 && status < 400) { json(res, 503, 'Atlas 地址发生重定向，请配置正确的服务根地址'); return; }
+            if (status >= 300 && status < 400) { json(res, 503, 'FlareX 地址发生重定向，请配置正确的服务根地址'); return; }
             if (login && status >= 200 && status < 300) {
               const remote = (response.headers['set-cookie'] ?? []).find(x => x.startsWith(`${UPSTREAM_COOKIE}=`));
               const token = remote?.split(';')[0].slice(UPSTREAM_COOKIE.length + 1);
               const age = Number(remote?.match(/(?:^|;)\s*Max-Age=(\d+)/i)?.[1]);
               const expires = age > 0 ? Date.now() + age * 1000 : Date.parse(remote?.match(/(?:^|;)\s*Expires=([^;]+)/i)?.[1] ?? '');
               if (!token || !/^[a-zA-Z0-9_-]{43}$/.test(token) || !Number.isFinite(expires) || expires <= Date.now()) {
-                json(res, 503, 'Atlas 未返回有效登录会话'); return;
+                json(res, 503, 'FlareX 未返回有效登录会话'); return;
               }
               if (sessions.size >= 100 && !session) { json(res, 503, '本地会话过多，请重启助手'); return; }
               const local = randomBytes(32).toString('base64url');
@@ -134,7 +134,7 @@ export function createAtlasServer({ origin, root, port = PORT, timeout = 12_000,
         });
         const deadline = setTimeout(() => upstream.destroy(new Error('timeout')), timeout);
         upstream.on('close', () => clearTimeout(deadline));
-        upstream.on('error', () => { if (!res.writableEnded) json(res, 503, '无法连接 Atlas 服务，请检查服务地址或稍后重试'); });
+        upstream.on('error', () => { if (!res.writableEnded) json(res, 503, '无法连接 FlareX 服务，请检查服务地址或稍后重试'); });
         res.on('close', () => { if (!res.writableEnded) upstream.destroy(); });
         upstream.end(restore ? undefined : payload);
         return;
@@ -158,12 +158,12 @@ export function createAtlasServer({ origin, root, port = PORT, timeout = 12_000,
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const base = resolve(fileURLToPath(new URL('../', import.meta.url)));
-    const origin = (await readFile(resolve(base, 'atlas-origin.txt'), 'utf8')).trim();
-    const server = createAtlasServer({ origin, root: resolve(base, 'web'), sessionStore: createSessionStore(resolve(base, 'session.dat'), resolve(base, 'SessionVault.exe')) });
-    server.once('error', () => { console.error('Atlas 本地助手启动失败，端口可能已被占用'); process.exit(1); });
-    server.listen(PORT, '127.0.0.1', () => console.log('ATLAS_READY'));
+    const origin = (await readFile(resolve(base, 'flarex-origin.txt'), 'utf8')).trim();
+    const server = createFlareXServer({ origin, root: resolve(base, 'web'), sessionStore: createSessionStore(resolve(base, 'session.dat'), resolve(base, 'SessionVault.exe')) });
+    server.once('error', () => { console.error('FlareX 本地助手启动失败，端口可能已被占用'); process.exit(1); });
+    server.listen(PORT, '127.0.0.1', () => console.log('FLAREX_READY'));
     // The launcher owns stdin. Durable sessions remain encrypted until logout/expiry.
     process.stdin.resume();
     process.stdin.on('end', () => { server.closeAllConnections(); server.close(() => process.exit(0)); });
-  } catch { console.error('Atlas 服务地址配置无效'); process.exit(1); }
+  } catch { console.error('FlareX 服务地址配置无效'); process.exit(1); }
 }

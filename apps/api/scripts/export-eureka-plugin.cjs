@@ -24,7 +24,7 @@ async function main() {
   const { Test } = require('@nestjs/testing');
   const { AppModule } = require('../dist/app.module');
   const { PluginPackageService } = require('../dist/integrations/plugin-package.service');
-  const { prisma } = require('@eureka-atlas/database');
+  const { prisma } = require('@flarex/database');
   let module;
   try {
     module = await Test.createTestingModule({ imports: [AppModule] }).compile();

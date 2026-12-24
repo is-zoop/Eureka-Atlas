@@ -27,10 +27,34 @@ test("builds a complete Agent semantic package with a stable content version", (
   assert.equal(first.source.type, "MAXCOMPUTE");
 });
 
+test("publishes table relationships as versioned package content", () => {
+  const input = source();
+  const initial = buildSemanticPackage(input);
+  const relationship = { targetTableId: "shops", cardinality: "MANY_TO_ONE",
+    keys: [{ sourceColumnId: "shop", targetColumnId: "dim-shop" }] };
+  input.table.semantic.relationships = [relationship];
+  const published = buildSemanticPackage(input);
+  assert.deepEqual(published.relationships, [relationship]);
+  assert.notEqual(initial.content_version, published.content_version);
+});
+
 test("reports an invalid default statistic date without blocking package construction", () => {
   const input = source();
   input.table.semantic.queryConfig = { default_stat_date: { field_id: "removed", format: "yyyyMMdd" }, storage: null };
   const result = buildSemanticPackage(input);
   assert.equal(result.completeness.status, "INCOMPLETE");
   assert.ok(result.completeness.issues.some((issue) => issue.code === "DEFAULT_STAT_DATE_INVALID"));
+});
+
+test("package completeness validates formulas using the same rules as governance and queries", () => {
+  const input = source();
+  const catalog = input.table.columns[2].semantic.metricCatalogBindings;
+  input.table.semanticMetrics = [{ id: "derived", name: "计算金额", formula: "SUM(IF(shop_id IN ('amount', 'rate'), gmv, 0))", unit: "元", dependencies: [{ meta_column_id: "shop", column: "shop_id" }, { meta_column_id: "gmv", column: "gmv" }], updatedAt: date, catalogBindings: catalog }];
+  assert.equal(buildSemanticPackage(input).completeness.status, "COMPLETE");
+  for (const formula of ["SUM(missing)", "custom(gmv)", "IF(shop_id='amount', SUM(gmv))", "SUM(gmv) FROM other"]) {
+    input.table.semanticMetrics[0].formula = formula;
+    const result = buildSemanticPackage(input);
+    assert.equal(result.completeness.status, "INCOMPLETE");
+    assert.ok(result.completeness.issues.some((issue) => issue.code === "METRIC_FORMULA_INVALID" && issue.object_id === "derived" && issue.path === "metrics.formula"), formula);
+  }
 });

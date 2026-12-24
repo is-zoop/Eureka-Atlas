@@ -1,5 +1,5 @@
 import { ConflictException, GoneException, Injectable } from "@nestjs/common";
-import type { ExternalDimensionValuesRequest, ExternalQueryRequest, ExternalQueryTask, QueryExecution, SemanticSearchRequest } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { ExternalDimensionValuesRequest, ExternalQueryRequest, ExternalQueryTask, QueryExecution, SemanticSearchRequest } from "@flarex/types" with { "resolution-mode": "import" };
 import { SemanticScopeService } from "../semantic/semantic-scope.service";
 import { QueryExecutionService, type QueryAdmission } from "../query/query-execution.service";
 import { ExternalLimitsService } from "./external-limits";

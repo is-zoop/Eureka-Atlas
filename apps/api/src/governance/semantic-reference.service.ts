@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { prisma } from "@eureka-atlas/database";
+import { prisma } from "@flarex/database";
 
 export type ReferenceField = { id: string; name: string; dataType: string; comment: string | null; isPartition: boolean };
 

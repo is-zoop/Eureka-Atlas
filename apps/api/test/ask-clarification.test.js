@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { AskRunService } = require("../dist/ask/ask-run.service");
 const { createClarification, answerClarification, readClarification } = require("../dist/ask/ask-clarification");
 const { buildAskSystemPrompt } = require("../dist/ask/ask-prompt");

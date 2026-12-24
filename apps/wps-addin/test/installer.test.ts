@@ -12,11 +12,11 @@ test("ordinary browser cannot obtain a fake WPS application", () => {
 });
 
 test("compact pane removes prose and dark borders, with help next to the external query action", () => {
-  const code = readFileSync(new URL("../src/ui/atlas-panel.tsx", import.meta.url), "utf8");
+  const code = readFileSync(new URL("../src/ui/flarex-panel.tsx", import.meta.url), "utf8");
   assert.ok(!code.includes("我的查询 · 手动刷新"));
   assert.ok(!code.includes("使用 Haze 手机号和密码。密码不保存"));
   assert.ok(!code.includes("border-primary"));
-  assert.ok(code.includes('<Compass className="size-8'));
+  assert.ok(code.includes('inline-flex size-8'));
   assert.ok(code.includes("'/auth/restore'"));
   assert.ok(!code.includes("执行时读取最新配置；"));
   assert.ok(!code.includes("继续读取上次任务</Button>"));
@@ -32,10 +32,10 @@ test("pane uses same-origin deployment path and is reused after hiding", () => {
   const urls: string[] = [];
   const app: WpsApplication = { ActiveWorkbook: null, CreateTaskPane: url => { urls.push(url); return created; } };
   const show = createPaneController();
-  show(app, "https://atlas.example/wps/");
-  assert.deepEqual(urls, ["https://atlas.example/wps/taskpane.html"]);
+  show(app, "https://flarex.example/wps/");
+  assert.deepEqual(urls, ["https://flarex.example/wps/taskpane.html"]);
   assert.equal(created.Visible, true); assert.equal(created.DockPosition, 2); assert.equal(created.Width, 360);
-  created.Visible = false; show(app, "https://atlas.example/wps/");
+  created.Visible = false; show(app, "https://flarex.example/wps/");
   assert.equal(urls.length, 1); assert.equal(created.Visible, true);
 });
 
@@ -50,18 +50,18 @@ function mockManager(failure?: "getAllConfig" | "verifyStatus" | "enable" | "dis
   return { manager, calls };
 }
 
-test("install targets only Atlas ET using its exact hosting directory", async () => {
-  const config = addonConfig("https://atlas.example/tools/wps/publish.html");
-  assert.deepEqual(config, { name: "AtlasWpsProbe", addonType: "et", online: "true", version: "0.4.1", url: "https://atlas.example/tools/wps/" });
+test("install targets only FlareX ET using its exact hosting directory", async () => {
+  const config = addonConfig("https://flarex.example/tools/wps/publish.html");
+  assert.deepEqual(config, { name: "FlareXWpsProbe", addonType: "et", online: "true", version: "0.4.1", url: "https://flarex.example/tools/wps/" });
   const mock = mockManager();
   await manageAddon(mock.manager, config, "install");
-  assert.deepEqual(mock.calls, ["getAllConfig", "verifyStatus:AtlasWpsProbe", "enable:AtlasWpsProbe"]);
+  assert.deepEqual(mock.calls, ["getAllConfig", "verifyStatus:FlareXWpsProbe", "enable:FlareXWpsProbe"]);
 });
 
-test("uninstall affects only Atlas, even when its service is no longer accessible", async () => {
+test("uninstall affects only FlareX, even when its service is no longer accessible", async () => {
   const mock = mockManager("verifyStatus");
   await manageAddon(mock.manager, addonConfig("http://127.0.0.1:3889/publish.html"), "uninstall");
-  assert.deepEqual(mock.calls, ["getAllConfig", "disable:AtlasWpsProbe"]);
+  assert.deepEqual(mock.calls, ["getAllConfig", "disable:FlareXWpsProbe"]);
 });
 
 for (const failure of ["getAllConfig", "verifyStatus", "enable", "disable"] as const) {
@@ -107,9 +107,9 @@ test("every Ribbon XML callback is registered globally, with Lucide icons", () =
   const code = readFileSync(new URL("../src/ribbon.ts", import.meta.url), "utf8");
   for (const match of ribbon.matchAll(/(?:onLoad|onAction|getImage|getPressed)="([^"]+)"/g)) assert.ok(code.includes(`window.${match[1]} =`));
   assert.ok(ribbon.startsWith("<customUI"));
-  assert.ok(ribbon.includes('label="Atlas"'));
-  assert.ok(code.includes("images/atlas.png")); assert.ok(code.includes('images/refresh-cw.png')); assert.ok(code.includes('images/info.png'));
-  assert.ok(ribbon.indexOf('id="AtlasUpdateAll"') > ribbon.indexOf('id="AtlasOpenPane"'));
+  assert.ok(ribbon.includes('label="FlareX"'));
+  assert.ok(code.includes("images/flarex.png")); assert.ok(code.includes('images/refresh-cw.png')); assert.ok(code.includes('images/info.png'));
+  assert.ok(ribbon.indexOf('id="FlareXUpdateAll"') > ribbon.indexOf('id="FlareXOpenPane"'));
   assert.ok(ribbon.includes('label="刷新覆盖"')); assert.ok(!ribbon.includes('JS调试器'));
   const registration = readFileSync(new URL('../installer/Registration.cs', import.meta.url), 'utf8');
   assert.ok(!registration.includes('new XAttribute("debug"'));

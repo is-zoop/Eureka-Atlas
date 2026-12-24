@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { SavedDataQueryService } = require("../dist/query/saved-data-query.service");
 const { SavedDataQueryController } = require("../dist/query/saved-data-query.controller");
 const { QueryCompilerService } = require("../dist/query/query-compiler.service");

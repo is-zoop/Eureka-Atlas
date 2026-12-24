@@ -1,8 +1,8 @@
-import type { DataQueryExecution, DataQueryResultPage, SavedDataQueryDetail } from "@eureka-atlas/types";
+import type { DataQueryExecution, DataQueryResultPage, SavedDataQueryDetail } from "@flarex/types";
 import type { Api } from "./api.ts";
 
 export type PendingTask = { member: string; savedId: string; queryId: string };
-const key = (member: string) => `atlas-wps:pending:${member}`;
+const key = (member: string) => `flarex-wps:pending:${member}`;
 export function readPending(storage: Pick<Storage, "getItem">, member: string): PendingTask | null {
   try {
     const item = JSON.parse(storage.getItem(key(member)) ?? "null") as PendingTask | null;
@@ -24,7 +24,7 @@ export async function cancelQuery(request: Api, queryId: string, local: AbortCon
 
 export async function submitSaved(request: Api, savedId: string, signal: AbortSignal, onSaved?: (saved: SavedDataQueryDetail) => void): Promise<DataQueryExecution> {
   const saved = await request<SavedDataQueryDetail>(`/saved-data-queries/${encodeURIComponent(savedId)}`, { signal });
-  if (saved.validation_errors.length) throw new Error(`查询配置已失效：${saved.validation_errors.join("；")}。请在 Atlas 中修正后再刷新。`);
+  if (saved.validation_errors.length) throw new Error(`查询配置已失效：${saved.validation_errors.join("；")}。请在 FlareX 中修正后再刷新。`);
   onSaved?.(saved);
   return request<DataQueryExecution>("/data-queries", { method: "POST", signal, body: JSON.stringify({ ...saved.config, idempotency_key: crypto.randomUUID() }) });
 }

@@ -3,12 +3,12 @@ import type { WpsApplication } from "./lib/host.ts";
 declare global {
   interface Window {
     Application?: WpsApplication;
-    AtlasOnLoad: () => boolean;
-    AtlasOpenPane: () => boolean;
-    AtlasAbout: () => boolean;
-    AtlasUpdateAll: () => boolean;
-    AtlasGetOverwrite: () => boolean;
-    AtlasSetOverwrite: () => boolean;
-    AtlasGetImage: (control: { Id: string }) => string;
+    FlareXOnLoad: () => boolean;
+    FlareXOpenPane: () => boolean;
+    FlareXAbout: () => boolean;
+    FlareXUpdateAll: () => boolean;
+    FlareXGetOverwrite: () => boolean;
+    FlareXSetOverwrite: () => boolean;
+    FlareXGetImage: (control: { Id: string }) => string;
   }
 }

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, prisma, type SavedDataQuery as StoredQuery } from "@eureka-atlas/database";
-import type { SavedDataQuery, SavedDataQueryConfig, SavedDataQueryDetail, SavedDataQueryList } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import { Prisma, prisma, type SavedDataQuery as StoredQuery } from "@flarex/database";
+import type { SavedDataQuery, SavedDataQueryConfig, SavedDataQueryDetail, SavedDataQueryList } from "@flarex/types" with { "resolution-mode": "import" };
 import { requireMemberNo } from "../auth/member-no";
 import { PackageService } from "../package/package.service";
 import { QueryCompilerService } from "./query-compiler.service";

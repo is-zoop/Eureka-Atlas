@@ -1,5 +1,5 @@
 {
-  "name": "@eureka-atlas/types",
+  "name": "@flarex/types",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,8 +10,8 @@
     "build": "tsc --noEmit"
   },
   "devDependencies": {
-    "@eureka-atlas/config": "workspace:*",
-    "@eureka-atlas/result-format": "workspace:*",
+    "@flarex/config": "workspace:*",
+    "@flarex/result-format": "workspace:*",
     "typescript": "^5.7.3"
   }
 }

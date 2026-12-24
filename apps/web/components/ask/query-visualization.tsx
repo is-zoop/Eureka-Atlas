@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { ChartNoAxesCombined, Download, Table2 } from "lucide-react";
-import type { AskChartSpec, AskChartType, AskSavedQueryResult } from "@eureka-atlas/types";
+import type { AskChartSpec, AskChartType, AskSavedQueryResult } from "@flarex/types";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -38,7 +38,7 @@ export function QueryVisualization({ saved, preferred, children, onDownload }: {
   };
   return <>
     <div className="flex items-center justify-between gap-3">
-      <h3 className="text-[13px] font-medium">查询结果{result.truncated ? " · 仅包含本次返回结果" : ""}</h3>
+      <h3 className="text-sm font-medium">查询结果{result.truncated ? " · 仅包含本次返回结果" : ""}</h3>
       <div className="flex shrink-0 items-center gap-1">
         <Button size="sm" variant="ghost" disabled={view === "chart" && (!data || !!data.error)} onClick={view === "chart" ? download : onDownload}><Download className="size-3.5" />{view === "chart" ? "下载 HTML" : "下载 Excel"}</Button>
         <TableCopyButton text={() => toTsv([result.columns.map((column) => column.name), ...result.rows])} />
@@ -64,11 +64,11 @@ export function QueryVisualization({ saved, preferred, children, onDownload }: {
           }} searchable={false} options={result.columns.map((column, index) => ({ value: String(index), label: column.name }))} className="max-w-52" menuClassName="min-w-40 max-w-64" inputClassName="h-8 border border-slate-200 bg-white" />
           <span>指标</span><Combobox aria-label="图表指标" value={configured.y_columns.join(",")} onValueChange={(value) => update({ y_columns: value.split(",").map(Number) })} searchable={false} options={metricOptions} className="max-w-60" menuClassName="min-w-40 max-w-72" inputClassName="h-8 border border-slate-200 bg-white" />
         </div>
-        <div className="rounded-lg border border-slate-200 bg-white p-3">
-          <h4 className="mb-2 text-[13px] font-medium text-slate-700">{configured.title}</h4>
+        <div className="rounded-[8px] border border-[var(--ea-border-default)] bg-white p-3">
+          <h4 className="mb-2 text-sm font-medium text-[var(--ea-ink-primary)]">{configured.title}</h4>
           <div ref={chartRef} className="max-w-full overflow-x-auto">{<QueryChart data={data} spec={configured} />}</div>
-          {!data.error && configured.type !== "pie" && <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-500">{data.names.map((name, index) => <span key={name} className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: chartColors[index] }} />{name}{data.unit ? "（" + data.unit + "）" : ""}</span>)}</div>}
-          <p className="mt-3 text-[11px] leading-5 text-slate-400">{result.truncated ? "仅包含本次返回结果 · " : ""}基于全部已保存的 {result.rows.length} 行数据；不会自行汇总。{configured.type === "line" ? "NULL 处断开折线。" : ""}图形位置采用近似数值，精确值见悬停提示和表格。</p>
+          {!data.error && configured.type !== "pie" && <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-[var(--ea-ink-muted)]">{data.names.map((name, index) => <span key={name} className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: chartColors[index] }} />{name}{data.unit ? "（" + data.unit + "）" : ""}</span>)}</div>}
+          <p className="mt-3 text-xs leading-5 text-[var(--ea-ink-subtle)]">{result.truncated ? "仅包含本次返回结果 · " : ""}基于全部已保存的 {result.rows.length} 行数据；不会自行汇总。{configured.type === "line" ? "NULL 处断开折线。" : ""}图形位置采用近似数值，精确值见悬停提示和表格。</p>
         </div>
         {exportError && <p role="alert" className="mt-2 text-xs text-rose-600">{exportError}</p>}
       </>}

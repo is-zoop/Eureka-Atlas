@@ -1,6 +1,6 @@
 "use client";
 
-import type { DataDateFilter, DataQueryFilter, DataQueryFilterLogic, QueryFilterOperator, SemanticPackage } from "@eureka-atlas/types";
+import type { DataDateFilter, DataQueryFilter, DataQueryFilterLogic, QueryFilterOperator, SemanticPackage } from "@flarex/types";
 import { CircleHelp, Info, Plus, X } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";

@@ -57,7 +57,7 @@ async function fixture() {
       return async (...args) => {
         calls.push({ service: service.name, name, args });
         if (name === "after") return [];
-        if (name === "archive") return {buffer:Buffer.from('zip'),filename:'atlas-ask.zip',rulesVersion:'version',sha256:'a'.repeat(64)};
+        if (name === "archive") return {buffer:Buffer.from('zip'),filename:'flarex-ask.zip',rulesVersion:'version',sha256:'a'.repeat(64)};
         if (name === "workbook") return Buffer.from("test-xlsx");
         if (name === "write") { args.at(-1).end("test-xlsx"); return; }
         return { ok: true };
@@ -79,7 +79,14 @@ async function fixture() {
   await app.listen(0, "127.0.0.1");
   const base = await app.getUrl();
   return { calls, setRole(value) { role = value; }, request(path, method = "GET") {
-    return fetch(base + path, { method, headers: { "Content-Type": "application/json", Cookie: "eureka_atlas_session=existing" }, ...(!["GET", "HEAD"].includes(method) ? { body: JSON.stringify(path === '/api/integrations/agent-sessions' ? {} : { dataSourceId: "source", spaces: [{ project: "dw" }] }) } : {}) });
+    let payload = { dataSourceId: "source", spaces: [{ project: "dw" }] };
+    if (path === "/api/integrations/agent-sessions") payload = {};
+    if (path === "/api/metadata/spaces/test/import-tables") payload = { tableNames: ["orders"] };
+    return fetch(base + path, {
+      method,
+      headers: { "Content-Type": "application/json", Cookie: "flarex_session=existing" },
+      body: ["GET", "HEAD"].includes(method) ? undefined : JSON.stringify(payload),
+    });
   }, close: () => app.close() };
 }
 
@@ -89,7 +96,8 @@ test("every management endpoint declares permission and write overrides protect 
     if (endpoint.controller === AgentSessionsController) assert.equal(endpoint.permission, "query.use");
     if (endpoint.controller === PluginPackageController) assert.equal(endpoint.permission, "api.access");
     if (queryControllers.includes(endpoint.controller)) assert.equal(endpoint.permission, "query.use");
-    if (endpoint.controller === MetadataController && endpoint.name === "sync") assert.equal(endpoint.permission, "system.manage");
+    if (endpoint.controller === MetadataController && ["sync", "listUnimportedTables", "importTables"].includes(endpoint.name))
+      assert.equal(endpoint.permission, "system.manage");
     if (endpoint.controller === SemanticController && endpoint.method === "PATCH") assert.equal(endpoint.permission, "governance.write");
     if ([DatasourceController, PiCatalogController, SubscriptionAuthController].includes(endpoint.controller)) assert.equal(endpoint.permission, "system.manage");
   }

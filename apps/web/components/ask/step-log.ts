@@ -1,4 +1,4 @@
-import type { AskProcessingStep, AskRun, AskSavedQueryResult } from "@eureka-atlas/types";
+import type { AskProcessingStep, AskRun, AskSavedQueryResult } from "@flarex/types";
 import { toolFailureText } from "./tool-failure";
 
 type RecordValue = Record<string, unknown>;

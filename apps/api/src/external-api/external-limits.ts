@@ -1,5 +1,5 @@
 import { BadRequestException, CanActivate, ExecutionContext, HttpException, Injectable, PayloadTooLargeException } from "@nestjs/common";
-import { prisma, QueryExecutionKind } from "@eureka-atlas/database";
+import { prisma, QueryExecutionKind } from "@flarex/database";
 import type { Response } from "express";
 import type { AuthRequest } from "../auth/auth.types";
 import { requestMemberNo } from "../auth/member-no";

@@ -1,23 +1,23 @@
 {
-  "name": "eureka-atlas",
+  "name": "flarex",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@11.19.0",
   "scripts": {
-    "dev": "pnpm --parallel --filter @eureka-atlas/web --filter @eureka-atlas/api dev",
-    "dev:web": "pnpm --filter @eureka-atlas/web dev",
-    "dev:api": "pnpm --filter @eureka-atlas/api start",
-    "dev:wps": "pnpm --filter @eureka-atlas/wps-addin dev",
-    "build:wps": "pnpm --filter @eureka-atlas/wps-addin build",
-    "package:wps": "pnpm --filter @eureka-atlas/wps-addin package:windows",
-    "build:api": "pnpm --filter @eureka-atlas/result-format build && pnpm --filter @eureka-atlas/api build",
+    "dev": "pnpm --parallel --filter @flarex/web --filter @flarex/api dev",
+    "dev:web": "pnpm --filter @flarex/web dev",
+    "dev:api": "pnpm --filter @flarex/api start",
+    "dev:wps": "pnpm --filter @flarex/wps-addin dev",
+    "build:wps": "pnpm --filter @flarex/wps-addin build",
+    "package:wps": "pnpm --filter @flarex/wps-addin package:windows",
+    "build:api": "pnpm --filter @flarex/result-format build && pnpm --filter @flarex/api build",
     "build": "pnpm db:generate && pnpm -r --if-present build",
     "lint": "pnpm -r --if-present lint",
-    "db:generate": "pnpm --filter @eureka-atlas/database generate",
-    "db:migrate": "pnpm --filter @eureka-atlas/database migrate",
-    "db:validate": "pnpm --filter @eureka-atlas/database validate",
-    "db:push": "pnpm --filter @eureka-atlas/database push",
-    "db:studio": "pnpm --filter @eureka-atlas/database studio"
+    "db:generate": "pnpm --filter @flarex/database generate",
+    "db:migrate": "pnpm --filter @flarex/database migrate",
+    "db:validate": "pnpm --filter @flarex/database validate",
+    "db:push": "pnpm --filter @flarex/database push",
+    "db:studio": "pnpm --filter @flarex/database studio"
   },
   "devDependencies": {
     "typescript": "^5.7.3"

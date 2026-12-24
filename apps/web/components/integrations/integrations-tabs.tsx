@@ -21,7 +21,7 @@ export function IntegrationsTabs({
       className="flex min-h-0 flex-1 flex-col"
     >
       {/* Reuse the shared Haze-style PageHeader layout, without a title heading. */}
-      <header className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white px-5 py-4">
+      <header className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--ea-border-default)] bg-white px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <TabsList aria-label="集成方式" className="shrink-0">
             <TabsTrigger value="api">开放 API</TabsTrigger>

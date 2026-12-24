@@ -206,6 +206,44 @@ model SystemSetting {
   @@map("system_setting")
 }
 
+model DailyStorageRun {
+  day        DateTime @id @db.Date
+  startedAt  DateTime @default(now())
+  finishedAt DateTime?
+
+  @@map("daily_storage_run")
+}
+
+model DailyStorageSnapshot {
+  day            DateTime @db.Date
+  syncSpaceId    String
+  sourceId       String
+  spaceId        String?
+  capturedAt     DateTime?
+  physicalTables Int?
+  knownTables    Int?
+  storageBytes   Decimal? @db.Decimal(38, 0)
+  scheduled      Boolean @default(false)
+  capturedBySchedule Boolean @default(false)
+
+  @@id([day, syncSpaceId])
+  @@index([sourceId, day])
+  @@index([spaceId, day])
+  @@map("daily_storage_snapshot")
+}
+
+model DailyTableStorageSnapshot {
+  day          DateTime @db.Date
+  tableId      String
+  spaceId      String
+  sourceId     String
+  storageBytes BigInt?
+
+  @@id([tableId, day])
+  @@index([spaceId, day])
+  @@map("daily_table_storage_snapshot")
+}
+
 enum GovernanceOptionType {
   DATA_DOMAIN
   PERMISSION_RELATION
@@ -254,6 +292,7 @@ model ModelConfig {
   contextWindow       Int           @default(128000)
   maxTokens           Int           @default(16384)
   reasoning           Boolean       @default(false)
+  enabled             Boolean       @default(true)
   headers             Json          @default("{}")
   compat              Json          @default("{}")
   cost                Json          @default("{}")
@@ -296,6 +335,7 @@ model MetaTable {
   type            String
   comment         String?
   sourceUpdatedAt DateTime?
+  storageBytes    BigInt?
   status          AssetStatus @default(ACTIVE)
   lastSyncedAt    DateTime?
   createdAt       DateTime    @default(now())
@@ -324,7 +364,7 @@ model MetaColumn {
   defaultValue String?
   isPrimaryKey Boolean @default(false)
   isPartition Boolean     @default(false)
-  length      Int?
+  length      BigInt?
   precision   Int?
   scale       Int?
   status      AssetStatus @default(ACTIVE)
@@ -345,6 +385,7 @@ model GovernanceTask {
   selectedColumns Json
   status          GovernanceTaskStatus @default(PENDING)
   createdBy       String
+  createdByName   String?
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
   metaTable       MetaTable            @relation(fields: [metaTableId], references: [id], onDelete: Cascade)
@@ -479,6 +520,7 @@ model TableSemantic {
   permissionColumnId     String?
   permissionRelation     String?
   queryConfig            Json           @default("{}")
+  relationships          Json           @default("[]")
   publishedBy            String
   publishedByName        String?
   publishedAt            DateTime       @default(now())
@@ -516,22 +558,22 @@ model ColumnSemantic {
 }
 
 model SemanticMetricCatalog {
-  id          String                    @id @default(cuid())
+  id           String                    @id @default(cuid())
   normalizedName String                  @unique
-  name        String
-  description String                    @default("")
-  type        SemanticMetricCatalogType @default(ATOMIC)
-  unit        String?
-  aliases     Json                      @default("[]")
-  dataSource  String                    @default("")
-  editedAt    DateTime?
-  category    String?
-  owner       String?
-  usageNotes  String?
-  status      SemanticCatalogStatus     @default(PUBLISHED)
-  createdAt   DateTime                  @default(now())
-  updatedAt   DateTime                  @updatedAt
-  bindings    SemanticMetricBinding[]
+  name         String
+  description  String                    @default("")
+  type         SemanticMetricCatalogType @default(ATOMIC)
+  unit         String?
+  aliases      Json                      @default("[]")
+  dataSource   String                    @default("")
+  editedAt     DateTime?
+  editedByName String?
+  category     String?
+  usageNotes   String?
+  status       SemanticCatalogStatus     @default(PUBLISHED)
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+  bindings     SemanticMetricBinding[]
 
   @@index([status, name])
   @@map("semantic_metric_catalog")
@@ -552,20 +594,20 @@ model SemanticMetricBinding {
 }
 
 model SemanticDimensionCatalog {
-  id          String                @id @default(cuid())
+  id           String                @id @default(cuid())
   normalizedName String              @unique
-  name        String
-  description String                @default("")
-  aliases     Json                  @default("[]")
-  dataSource  String                @default("")
-  editedAt    DateTime?
-  category    String?
-  owner       String?
-  usageNotes  String?
-  status      SemanticCatalogStatus @default(PUBLISHED)
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
-  bindings    SemanticDimensionBinding[]
+  name         String
+  description  String                @default("")
+  aliases      Json                  @default("[]")
+  dataSource   String                @default("")
+  editedAt     DateTime?
+  editedByName String?
+  category     String?
+  usageNotes   String?
+  status       SemanticCatalogStatus @default(PUBLISHED)
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  bindings     SemanticDimensionBinding[]
 
   @@index([status, name])
   @@map("semantic_dimension_catalog")

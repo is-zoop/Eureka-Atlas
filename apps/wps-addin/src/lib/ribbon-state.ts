@@ -1,7 +1,7 @@
 import type { WpsApplication } from './host.ts';
 
-const OVERWRITE = 'atlas:overwrite';
-const UPDATE = 'atlas:update-all';
+const OVERWRITE = 'flarex:overwrite';
+const UPDATE = 'flarex:update-all';
 function storage(app: WpsApplication) {
   if (!app.PluginStorage) throw new Error('当前 WPS 不支持加载项菜单通信，请确认客户端支持 PluginStorage');
   return app.PluginStorage;

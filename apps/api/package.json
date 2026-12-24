@@ -1,5 +1,5 @@
 {
-  "name": "@eureka-atlas/api",
+  "name": "@flarex/api",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -14,9 +14,9 @@
     "@alicloud/openapi-client": "^0.4.15",
     "@earendil-works/pi-agent-core": "0.84.1",
     "@earendil-works/pi-ai": "0.84.1",
-    "@eureka-atlas/database": "workspace:*",
-    "@eureka-atlas/result-format": "workspace:*",
-    "@eureka-atlas/types": "workspace:*",
+    "@flarex/database": "workspace:*",
+    "@flarex/result-format": "workspace:*",
+    "@flarex/types": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",

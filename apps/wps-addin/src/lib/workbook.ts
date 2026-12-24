@@ -1,4 +1,4 @@
-import type { DataQueryExecution, DataQueryResultPage, QueryResult } from "@eureka-atlas/types";
+import type { DataQueryExecution, DataQueryResultPage, QueryResult } from "@flarex/types";
 import type { WpsApplication, WpsWorkbook } from "./host.ts";
 
 export interface Range {
@@ -28,7 +28,7 @@ export type Binding = { v: 1; m: string; q: string; s: string; r: number; c: num
 export type ImportTarget = { workbook: Workbook; path: string; name: string; member: string; savedId: string; binding: Binding | null };
 export type StagedImport = { target: ImportTarget; sheet: Worksheet; item: DataQueryExecution; written: number; finished: boolean };
 
-const propertyName = (id: string) => `AtlasQ_${id}`;
+const propertyName = (id: string) => `FlareXQ_${id}`;
 function property(workbook: Workbook, id: string): Property | undefined {
   const properties = workbook.CustomDocumentProperties;
   if (!properties || typeof properties.Add !== "function") throw new Error("当前 WPS 不支持保存查询绑定，请停止写入并反馈版本信息");
@@ -58,11 +58,11 @@ export function loadedQueries(app: WpsApplication, member: string): { savedId: s
   const result = [];
   for (let i = 1; i <= workbook.CustomDocumentProperties.Count; i++) {
     const item = workbook.CustomDocumentProperties.Item(i);
-    if (!item.Name.startsWith('AtlasQ_')) continue;
+    if (!item.Name.startsWith('FlareXQ_')) continue;
     let value: Binding;
     try { value = JSON.parse(String(item.Value)); } catch { throw new Error('工作簿中存在损坏的查询绑定，请先修复'); }
     if (value.m !== member) continue;
-    const savedId = item.Name.slice('AtlasQ_'.length);
+    const savedId = item.Name.slice('FlareXQ_'.length);
     const binding = readBinding(workbook, savedId, member)!;
     result.push({ savedId, sheet: binding.s });
   }
@@ -106,7 +106,7 @@ function deleteOwnedSheet(app: Application, sheet: Worksheet) {
 }
 function literalRows(rows: QueryResult["rows"]): QueryResult["rows"] {
   return rows.map(row => row.map(value => {
-    if (typeof value === "string" && value.length > 32767) throw new Error("结果含超过单元格 32767 字符上限的内容，未覆盖原表，请使用 Atlas 导出检查");
+    if (typeof value === "string" && value.length > 32767) throw new Error("结果含超过单元格 32767 字符上限的内容，未覆盖原表，请使用 FlareX 导出检查");
     if (typeof value === "number" && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) throw new Error("结果含不能精确写入的数值，未覆盖原表");
     return value;
   }));
@@ -115,7 +115,7 @@ export function beginImport(app: WpsApplication, target: ImportTarget, item: Dat
   assertTarget(app, target);
   if (item.status !== "SUCCEEDED" || item.row_count > 200000 || !item.columns.length) throw new Error("查询结果尚未准备好");
   columnName(item.columns.length);
-  const sheet = newSheet(target.workbook, "Atlas_暂存");
+  const sheet = newSheet(target.workbook, "FlareX_暂存");
   const stage = { target, sheet, item, written: 0, finished: false };
   try {
     const header = sheet.Range(rectangle(1, item.columns.length));
@@ -161,7 +161,7 @@ export function finishImport(app: Application, stage: StagedImport, queryName?: 
     const serialized = JSON.stringify(binding);
     if (serialized.length > 255) throw new Error("查询绑定超过 WPS 属性长度限制，未更新原结果表");
     if (target.binding) {
-      backup = newSheet(target.workbook, "Atlas_恢复备份");
+      backup = newSheet(target.workbook, "FlareX_恢复备份");
       area.Copy(backup.Range("A1"));
       modified = true;
       stage.sheet.Range(rectangle(binding.r, binding.c)).Copy(destination.Range("A1"));
@@ -182,13 +182,13 @@ export function finishImport(app: Application, stage: StagedImport, queryName?: 
     throw cause;
   }
   // Cleanup is best-effort after a successful commit, not a failed import.
-  try { if (backup) deleteOwnedSheet(app, backup); if (target.binding) deleteOwnedSheet(app, stage.sheet); } catch { /* Only Atlas-owned staging/backup sheets can remain. */ }
+  try { if (backup) deleteOwnedSheet(app, backup); if (target.binding) deleteOwnedSheet(app, stage.sheet); } catch { /* Only FlareX-owned staging/backup sheets can remain. */ }
   try { destination.Activate(); } catch { /* A committed result remains valid even if the host cannot activate it. */ }
   return binding;
 }
 export function discardImport(app: Application, stage: StagedImport) {
   if (!stage.finished) {
-    try { deleteOwnedSheet(app, stage.sheet); } catch { /* Keep the incomplete Atlas temporary sheet; never touch the bound result. */ }
+    try { deleteOwnedSheet(app, stage.sheet); } catch { /* Keep the incomplete FlareX temporary sheet; never touch the bound result. */ }
     stage.finished = true;
   }
 }

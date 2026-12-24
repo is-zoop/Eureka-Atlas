@@ -5,6 +5,7 @@ import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { cn } from "@/lib/utils";
 
 export const Tabs = TabsPrimitive.Root;
+
 export const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
@@ -12,13 +13,14 @@ export const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex h-10 items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 text-slate-500",
+      "inline-flex h-9 items-center gap-0.5 rounded-[6px] border border-[var(--ea-border-default)] bg-[var(--ea-bg-muted)] p-[3px] text-[var(--ea-ink-muted)]",
       className,
     )}
     {...props}
   />
 ));
 TabsList.displayName = TabsPrimitive.List.displayName;
+
 export const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
@@ -26,13 +28,14 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex h-8 items-center justify-center rounded-md px-3 text-sm font-medium outline-none transition data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm",
+      "inline-flex h-7 items-center justify-center rounded-[5px] px-3 text-sm font-normal outline-none transition-colors hover:text-[var(--ea-ink-primary)] data-[state=active]:bg-white data-[state=active]:font-medium data-[state=active]:text-[var(--ea-ink-primary)] data-[state=active]:shadow-[0_1px_2px_rgba(16,32,56,0.06)]",
       className,
     )}
     {...props}
   />
 ));
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
+
 export const TabsContent = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>

@@ -1,14 +1,14 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import tailwindcss from "@tailwindcss/vite";
-import { atlasProxy, localAtlasGuard } from "./local-proxy.ts";
+import { flarexProxy, localFlareXGuard } from "./local-proxy.ts";
 
 export default defineConfig(({ mode }) => ({
   base: "./",
-  plugins: [localAtlasGuard(), tailwindcss()],
+  plugins: [localFlareXGuard(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  server: { host: "127.0.0.1", port: 3889, strictPort: true, open: false, proxy: atlasProxy },
-  preview: { host: "127.0.0.1", port: 3889, strictPort: true, open: false, proxy: atlasProxy },
+  server: { host: "127.0.0.1", port: 3889, strictPort: true, open: false, proxy: flarexProxy },
+  preview: { host: "127.0.0.1", port: 3889, strictPort: true, open: false, proxy: flarexProxy },
   build: {
     outDir: mode === "desktop" ? "dist-desktop" : "dist",
     target: "es2020",

@@ -7,9 +7,10 @@ import { createHmac } from "node:crypto";
 import { XMLParser } from "fast-xml-parser";
 import MaxComputeOpenApi, {
   ListProjectsRequest,
+  ListStorageTablesInfoRequest,
 } from "@alicloud/maxcompute20220104";
 import * as OpenApi from "@alicloud/openapi-client";
-import { normalizeType, RemoteColumn, RemoteTable } from "./datasource-adapter";
+import { normalizeType, RemoteColumn, RemoteTable, storageBytes, StorageStatisticsUnavailable } from "./datasource-adapter";
 
 type Credentials = {
   endpoint: string;
@@ -29,6 +30,8 @@ const text = (value: unknown) =>
   typeof value === "string" || typeof value === "number"
     ? String(value)
     : undefined;
+const storageUnits = ["B", "KB", "MB", "GB", "TB", "PB", "EB"];
+const storageDateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
 
 @Injectable()
 export class MaxComputeClient {
@@ -52,11 +55,7 @@ export class MaxComputeClient {
   }
 
   async listProjects(): Promise<RemoteProject[]> {
-    const client = new MaxComputeOpenApi(new OpenApi.Config({
-      accessKeyId: this.credentials.accessKey,
-      accessKeySecret: this.credentials.secretKey,
-      regionId: this.credentials.region,
-    }));
+    const client = this.openApiClient();
     const projects: RemoteProject[] = [];
     let marker: string | undefined;
     do {
@@ -80,6 +79,56 @@ export class MaxComputeClient {
       marker = data?.marker || data?.nextToken;
     } while (marker);
     return projects;
+  }
+
+  async listTableStorage(project: string, schema: string): Promise<Map<string, bigint>> {
+    const client = this.openApiClient(20_000);
+    // The storage API accepts completed daily snapshots in Asia/Shanghai.
+    const yesterday = new Date(Date.now() - 86_400_000);
+    const date = storageDateFormat.format(yesterday).replaceAll("-", "");
+    const storage = new Map<string, bigint>();
+    const requestedPageSize = 100;
+    let pageNumber = 1;
+    while (true) {
+      const { body } = await client.listStorageTablesInfo(project, new ListStorageTablesInfoRequest({
+        region: this.credentials.region,
+        schema: schema || undefined,
+        date,
+        pageNumber,
+        pageSize: requestedPageSize,
+      }));
+      const data = body?.data;
+      if (!data || (body.httpCode !== undefined && body.httpCode !== 200))
+        throw new BadGatewayException("MaxCompute 未返回表存储明细。");
+      const items = data.storageTableInfoList ?? [];
+      for (const item of items) {
+        // Unqualified MaxCompute table names resolve in the default schema.
+        if (item.schemaName && item.schemaName !== (schema || "default")) continue;
+        const unit = storageUnits.indexOf((item.totalStorageUnit ?? "").toUpperCase());
+        if (!item.tableName || typeof item.totalStorage !== "number" || unit === -1) continue;
+        const scaled = Math.round(item.totalStorage * 1024 ** unit);
+        const bytes = Number.isFinite(scaled) ? storageBytes(BigInt(scaled)) : undefined;
+        if (bytes !== undefined) storage.set(item.tableName, bytes);
+      }
+      const pageSize = data.pageSize || requestedPageSize;
+      if (data.totalCount !== undefined ? pageNumber * pageSize >= data.totalCount : items.length < pageSize) break;
+      if (!items.length) throw new BadGatewayException("MaxCompute 返回了不完整的表存储明细。");
+      pageNumber++;
+    }
+    if (!storage.size) {
+      const sampleDay = storageDateFormat.format(yesterday);
+      throw new StorageStatisticsUnavailable(`MaxCompute 尚未返回 ${sampleDay} 的表存储明细。`);
+    }
+    return storage;
+  }
+
+  private openApiClient(readTimeout?: number) {
+    return new MaxComputeOpenApi(new OpenApi.Config({
+      accessKeyId: this.credentials.accessKey,
+      accessKeySecret: this.credentials.secretKey,
+      regionId: this.credentials.region,
+      readTimeout,
+    }));
   }
 
   async listTables(projectName = this.credentials.defaultProject): Promise<Array<{ name: string; updatedAt?: Date }>> {
@@ -150,11 +199,12 @@ export class MaxComputeClient {
       .map((item: Record<string, unknown> | string) => typeof item === "string" ? item : text(item.Name ?? item.name ?? item.Spec ?? item.spec) ?? "")
       .filter(Boolean);
   }
-  async submitSql(sql: string, projectName = this.credentials.defaultProject, idempotencyKey?: string): Promise<string> {
+  async submitSql(sql: string, projectName = this.credentials.defaultProject, idempotencyKey?: string, standardOuterJoin?: boolean): Promise<string> {
     const taskName = "EurekaAtlasQuery";
     const guid = idempotencyKey ? `<Guid>${escapeXml(idempotencyKey)}</Guid>` : "";
     const query = sql.replace(/]]>/g, "]".repeat(4) + "><![CDATA[>");
-    const body = `<Instance><Job><Name>${taskName}</Name>${guid}<Tasks><SQL><Name>${taskName}</Name><Config><Property><Name>settings</Name><Value>{&quot;odps.sql.type.system.odps2&quot;:&quot;true&quot;}</Value></Property></Config><Query><![CDATA[${query}]]></Query></SQL></Tasks></Job></Instance>`;
+    const settings = { "odps.sql.type.system.odps2": "true", ...(standardOuterJoin ? { "odps.task.sql.outerjoin.ppd": "true" } : {}) };
+    const body = `<Instance><Job><Name>${taskName}</Name>${guid}<Tasks><SQL><Name>${taskName}</Name><Config><Property><Name>settings</Name><Value>${escapeXml(JSON.stringify(settings))}</Value></Property></Config><Query><![CDATA[${query}]]></Query></SQL></Tasks></Job></Instance>`;
     const response = await this.requestResponse("POST", `/projects/${encodeURIComponent(projectName)}/instances`, projectName, body, { "Content-Type": "application/xml" });
     const location = response.headers.get("location");
     const id = location?.split("/").filter(Boolean).at(-1);

@@ -34,6 +34,7 @@ ARG PRISMA_ENGINES_MIRROR=https://binaries.prisma.sh
 # pnpm strips inherited npm_package_* variables from dependency scripts, so pass
 # node-gyp's nodedir via npm_config_* to compile without downloading headers.
 # Retain metadata across failed installs as well as downloaded package contents.
+# Keep the existing atlas-pnpm cache IDs after the Flarex rename to reuse cached dependencies.
 RUN --mount=type=cache,id=atlas-pnpm,target=/pnpm/store \
     --mount=type=cache,id=atlas-pnpm-metadata,target=/pnpm/cache,sharing=locked \
     test -f /usr/local/include/node/node.h \
@@ -42,7 +43,7 @@ RUN --mount=type=cache,id=atlas-pnpm,target=/pnpm/store \
     && npm_config_nodedir=/usr/local \
     npm_config_registry="$NPM_REGISTRY" \
     PRISMA_ENGINES_MIRROR="$PRISMA_ENGINES_MIRROR" DEBUG="prisma:download,prisma:fetch-engine*" \
-    pnpm --reporter=append-only --filter @eureka-atlas/api... --filter @eureka-atlas/web... install --frozen-lockfile --store-dir /pnpm/store --cache-dir=/pnpm/cache --registry="$NPM_REGISTRY" \
+    pnpm --reporter=append-only --filter @flarex/api... --filter @flarex/web... install --frozen-lockfile --store-dir /pnpm/store --cache-dir=/pnpm/cache --registry="$NPM_REGISTRY" \
         --network-concurrency=4 --fetch-timeout=180000 --fetch-retries=3 \
         --fetch-retry-mintimeout=10000 --fetch-retry-maxtimeout=60000
 COPY apps/api ./apps/api
@@ -50,25 +51,25 @@ COPY apps/web ./apps/web
 COPY packages ./packages
 # Generation needs a URL, but does not connect to a database. No secret build args.
 RUN PRISMA_ENGINES_MIRROR="$PRISMA_ENGINES_MIRROR" DEBUG="prisma:download,prisma:fetch-engine*" \
-    DATABASE_URL=postgresql://atlas:build-only@127.0.0.1:5432/atlas \
-    pnpm --filter @eureka-atlas/database exec prisma generate --schema prisma/schema.prisma \
-    && pnpm --filter @eureka-atlas/database build \
-    && pnpm --filter @eureka-atlas/result-format build
+    DATABASE_URL=postgresql://flarex:build-only@127.0.0.1:5432/flarex \
+    pnpm --filter @flarex/database exec prisma generate --schema prisma/schema.prisma \
+    && pnpm --filter @flarex/database build \
+    && pnpm --filter @flarex/result-format build
 
 FROM workspace AS api-build
-RUN pnpm --filter @eureka-atlas/api build
+RUN pnpm --filter @flarex/api build
 
 FROM workspace AS web-build
 # Next rewrites are baked into the build; the Compose service is named "api".
 ENV API_ORIGIN=http://api:3001
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN pnpm --filter @eureka-atlas/web build
+RUN pnpm --filter @flarex/web build
 
 FROM base AS migrate
 ENV NODE_ENV=production
 COPY --from=api-build --chown=node:node /app /app
 USER node
-CMD ["pnpm", "--filter", "@eureka-atlas/database", "run", "deploy"]
+CMD ["pnpm", "--filter", "@flarex/database", "run", "deploy"]
 
 FROM base AS api
 ENV NODE_ENV=production

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import type { AskRun, AskProcessingStep } from "@eureka-atlas/types";
+import type { AskRun, AskProcessingStep } from "@flarex/types";
 import { ChevronRight, LoaderCircle, Check, CircleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 

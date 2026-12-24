@@ -10,9 +10,9 @@ export function validateLocalRequest(req: IncomingMessage): boolean {
   return ["GET", "HEAD", "OPTIONS"].includes(req.method ?? "") || origin === `http://${host}`;
 }
 
-// Local dev/preview BFF, never an arbitrary URL proxy. Production uses Atlas's
+// Local dev/preview BFF, never an arbitrary URL proxy. Production uses FlareX's
 // own /api reverse proxy and serves dist alongside the web application.
-export const atlasProxy: Record<string, ProxyOptions> = {
+export const flarexProxy: Record<string, ProxyOptions> = {
   "/api": {
     target: "http://127.0.0.1:3001", changeOrigin: true,
     configure(proxy) {
@@ -24,16 +24,16 @@ export const atlasProxy: Record<string, ProxyOptions> = {
   },
 };
 
-export function localAtlasGuard(): Plugin {
+export function localFlareXGuard(): Plugin {
   const guard = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (!req.url?.startsWith("/api")) { next(); return; }
     if (!validateLocalRequest(req)) {
       res.writeHead(403, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-      res.end(JSON.stringify({ message: "不允许跨站访问 Atlas 本地加载项接口" }));
+      res.end(JSON.stringify({ message: "不允许跨站访问 FlareX 本地加载项接口" }));
       return;
     }
     res.setHeader("Cache-Control", "no-store");
     next();
   };
-  return { name: "atlas-local-api-guard", configureServer(server) { server.middlewares.use(guard); }, configurePreviewServer(server) { server.middlewares.use(guard); } };
+  return { name: "flarex-local-api-guard", configureServer(server) { server.middlewares.use(guard); }, configurePreviewServer(server) { server.middlewares.use(guard); } };
 }

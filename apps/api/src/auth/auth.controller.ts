@@ -21,6 +21,13 @@ export class AuthController {
   me(@Req() request: AuthRequest) { return request.authUser; }
 
   @Public()
+  @Post("refresh")
+  @HttpCode(200)
+  refresh(@Req() request: AuthRequest, @Res({ passthrough: true }) response: Response) {
+    return this.auth.refresh(request, response);
+  }
+
+  @Public()
   @Post("logout")
   @HttpCode(200)
   logout(@Req() request: AuthRequest, @Res({ passthrough: true }) response: Response) {

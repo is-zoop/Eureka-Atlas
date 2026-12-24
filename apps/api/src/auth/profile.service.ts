@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import type { Response } from "express";
-import type { PersonalCredential, PersonalCredentialSecret } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { PersonalCredential, PersonalCredentialSecret } from "@flarex/types" with { "resolution-mode": "import" };
 import { AuthService } from "./auth.service";
 import type { AuthRequest } from "./auth.types";
 import { HazeAuthService } from "./haze-auth.service";

@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {prisma}=require('@eureka-atlas/database'),{McpDataService}=require('../dist/integrations/mcp-data.service'),{ExternalContractService}=require('../dist/external-api/external-contract.service');
+const {prisma}=require('@flarex/database'),{McpDataService}=require('../dist/integrations/mcp-data.service'),{ExternalContractService}=require('../dist/external-api/external-contract.service');
 const {SemanticScopeService}=require('../dist/semantic/semantic-scope.service'),{basePackage,queryBody}=require('./helpers/external-fixture');
 test('all seven MCP data tools are documented and scope is enforced before package/query work',async()=>{
  const pkg=basePackage(),calls=[];let ids=['table'];const sessions={resolve:async()=>({id:'s',revision:1,tableIds:ids}),touch:async()=>({})};

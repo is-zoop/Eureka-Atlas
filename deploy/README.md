@@ -87,7 +87,7 @@ SQL
 ```bash
 docker compose --env-file .env.docker -f docker-compose.yaml --progress plain build --builder default migrate api web
 
-docker compose --env-file .env.docker -f docker-compose.yaml run --rm --no-deps migrate pnpm --filter @eureka-atlas/database exec prisma migrate resolve --rolled-back 20261009070000_account_owned_queries --schema prisma/schema.prisma
+docker compose --env-file .env.docker -f docker-compose.yaml run --rm --no-deps migrate pnpm --filter @flarex/database exec prisma migrate resolve --rolled-back 20261009070000_account_owned_queries --schema prisma/schema.prisma
 ```
 
 4. 继续执行迁移并启动；先前已成功的迁移保留，Prisma 会执行新增基础迁移、重试账号归属迁移及完成其余迁移：
@@ -102,7 +102,7 @@ docker compose --env-file .env.docker -f docker-compose.yaml logs --tail=100 mig
 
 ### 迁移回归测试
 
-`pnpm --filter @eureka-atlas/database test:migrations` 检查所有迁移目录是否有 SQL。显式提供 `MIGRATION_TEST_DATABASE_URL` 后还会测试完整初始化、重复部署、上述真实失败的重现与恢复，以及旧记录／凭据保留，并通过 Prisma diff 检查最终结构与 schema 完全一致。测试账号需要创建数据库权限；测试仅创建并删除随机命名的 `atlas_migration_test_*` 数据库，不迁移或修改配置地址指向的现有数据库。未提供地址时数据库测试明确跳过，不能当作已验证。
+`pnpm --filter @flarex/database test:migrations` 检查所有迁移目录是否有 SQL。显式提供 `MIGRATION_TEST_DATABASE_URL` 后还会测试完整初始化、重复部署、上述真实失败的重现与恢复，以及旧记录／凭据保留，并通过 Prisma diff 检查最终结构与 schema 完全一致。测试账号需要创建数据库权限；测试仅创建并删除随机命名的 `atlas_migration_test_*` 数据库，不迁移或修改配置地址指向的现有数据库。未提供地址时数据库测试明确跳过，不能当作已验证。
 
 ### 常规更新
 

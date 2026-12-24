@@ -1,5 +1,5 @@
 import type { ModelsStore, ModelsStoreEntry } from "@earendil-works/pi-ai" with { "resolution-mode": "import" };
-import { prisma } from "@eureka-atlas/database";
+import { prisma } from "@flarex/database";
 import { CredentialCryptoService } from "../datasource/credential-crypto.service";
 
 /** Preserve provider-owned dynamic catalogs across API restarts. */

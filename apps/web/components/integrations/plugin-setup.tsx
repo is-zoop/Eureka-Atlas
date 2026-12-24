@@ -12,7 +12,7 @@ export function PluginSetup({
   onRefresh: () => void;
 }) {
   const claudeExample =
-    '$env:ATLAS_PERSONAL_CREDENTIAL = "<你的个人凭证>"\nclaude --plugin-dir "<Claude 插件解压目录>"';
+    '$env:FLAREX_PERSONAL_CREDENTIAL = "<你的个人凭证>"\nclaude --plugin-dir "<Claude 插件解压目录>"';
   return (
     <Card
       role="region"
@@ -70,7 +70,7 @@ export function PluginSetup({
                 <p className="text-xs leading-6 text-slate-600">
                   使用支持 Agent Plugins 1.0 的 Codex CLI
                   或桌面端，按当前版本的插件导入或市场安装流程加载{" "}
-                  <code>atlas-ask-codex</code> 解压根目录。IDE
+                  <code>flarex-ask-codex</code> 解压根目录。IDE
                   插件界面不在支持范围内。
                 </p>
                 <p className="text-xs leading-6 text-slate-500">
@@ -95,7 +95,7 @@ export function PluginSetup({
                   Claude Desktop Code 模式要求内置 Claude Code 2.1.303
                   或以上、非 WSL 会话，并允许
                   Mods。按本地插件加载或团队安装流程选择{" "}
-                  <code>atlas-ask-claude</code>{" "}
+                  <code>flarex-ask-claude</code>{" "}
                   解压根目录。命令行本地加载示例见下一步。
                 </p>
               </div>
@@ -128,16 +128,16 @@ export function PluginSetup({
               <p className="text-xs leading-6 text-slate-600">
                 <strong className="font-semibold">Eureka：</strong>
                 由宿主使用当前登录用户在来源 Haze 的个人凭证，在可信连接层注入
-                Bearer； 宿主必须校验目标 Atlas
+                Bearer； 宿主必须校验目标 FlareX
                 地址与凭证授权关系，不能只信任包内声明。
-                插件不读取或保存凭证，也不要将凭证粘贴给 AI。Atlas MCP
+                插件不读取或保存凭证，也不要将凭证粘贴给 AI。FlareX MCP
                 未加载或认证失败时停止调用， 不自行读取密钥或构造凭证。
               </p>
               <div className="space-y-2">
                 <p className="text-xs leading-6 text-slate-600">
                   <strong className="font-semibold">Claude Code：</strong>
                   在启动客户端前设置本机环境变量{" "}
-                  <code className="break-all">ATLAS_PERSONAL_CREDENTIAL</code>
+                  <code className="break-all">FLAREX_PERSONAL_CREDENTIAL</code>
                   ，再启动或重新连接插件。
                 </p>
                 <p className="text-[11px] leading-5 text-slate-500">
@@ -163,13 +163,13 @@ export function PluginSetup({
                 例如“上周各店铺的销售额是多少？”插件会使用右侧列出的工具查找数据、确认口径并查询。
               </p>
               <p className="text-xs leading-6 text-slate-600">
-                需要限制数据范围时，Claude Desktop 运行 /atlas_menu
-                打开原生面板；Codex 从技能列表选择“Atlas数据目录”（支持时输入
-                $atlas-menu），打开独立窗口；选择“Atlas数据助手”或输入
-                $atlas-ask 可显式调用问数技能。支持本包的 Eureka 使用已有
+                需要限制数据范围时，Claude Desktop 运行 /flarex_menu
+                打开原生面板；Codex 从技能列表选择“FlareX数据目录”（支持时输入
+                $flarex-menu），打开独立窗口；选择“FlareX数据助手”或输入
+                $flarex-ask 可显式调用问数技能。支持本包的 Eureka 使用已有
                 open_selection_menu
                 独立窗口流程，按宿主实际能力打开链接，不承诺快捷命令或原生侧栏。
-                选数流程不要求 Atlas
+                选数流程不要求 FlareX
                 网页登录。顶部“数据集选择页面”是人工管理入口，与插件免登录入口分开。
               </p>
             </div>

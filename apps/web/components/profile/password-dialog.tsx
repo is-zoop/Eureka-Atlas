@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { resetOwnPassword } from "@/lib/profile";
@@ -33,8 +33,8 @@ export function PasswordDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     }
   };
   return <Dialog open={open} onOpenChange={next => { if (!saving) onOpenChange(next); }}>
-    <DialogContent className="max-w-sm">
-      <DialogHeader><DialogTitle>修改密码</DialogTitle><DialogDescription>修改的是 Haze 账号密码。成功后原有登录会话将失效，需要重新登录。</DialogDescription></DialogHeader>
+    <DialogContent aria-describedby={undefined} className="max-w-sm">
+      <DialogHeader><DialogTitle>修改密码</DialogTitle></DialogHeader>
       <form id="profile-password-form" onSubmit={event => { event.preventDefault(); void submit(); }} className="space-y-3">
         {([{ key: "current", label: "当前密码", autoComplete: "current-password" }, { key: "next", label: "新密码", autoComplete: "new-password" }, { key: "confirm", label: "确认新密码", autoComplete: "new-password" }] as const).map(field => <div key={field.key} className="space-y-1.5">
           <Label htmlFor={`profile-password-${field.key}`} className="text-xs text-slate-500">{field.label}</Label>

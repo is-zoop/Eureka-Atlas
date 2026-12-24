@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { AskClarification, AskClarificationRequest } from "@eureka-atlas/types";
+import type { AskClarification, AskClarificationRequest } from "@flarex/types";
 import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";

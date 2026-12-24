@@ -18,7 +18,7 @@ Codex/Claude **2.3.1**，Eureka **2.4.1**。用户已明确：**已有unit就是
 
 ## 统一展示与原值
 
-共享 `@eureka-atlas/result-format` 使用BigNumber.js处理十进制字符串。小数默认2位，整数类型/COUNT默认0位；换算为万元/百分比等时默认2位。ID、日期、字符串不改写，null显示“—”。DECIMAL计数不从中文名称猜成整数。
+共享 `@flarex/result-format` 使用BigNumber.js处理十进制字符串。小数默认2位，整数类型/COUNT默认0位；换算为万元/百分比等时默认2位。ID、日期、字符串不改写，null显示“—”。DECIMAL计数不从中文名称猜成整数。
 
 - 网页结果表和MCP presentation复用同一格式库。
 - 图表轴值与悬停精确值也按unit换算，避免万元标题下画原值。

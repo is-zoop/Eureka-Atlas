@@ -55,7 +55,7 @@ test("SSE replay precedes concurrent live events and reconnect honors Last-Event
 
 test("real Pi loop records separate assistant IDs and drains tool/message events before success", async () => {
   const { createAssistantMessageEventStream } = await import("@earendil-works/pi-ai");
-  const { prisma } = require("@eureka-atlas/database");
+  const { prisma } = require("@flarex/database");
   const undo = [];
   const override = (object, key, value) => { const old = object[key]; object[key] = value; undo.push(() => { object[key] = old; }); };
   const run = { session: { ownerMemberNo: "test-member" }, id: "mock-run", status: "RUNNING", tableIds: ["table"], modelConfigId: "model", thinkingLevel: "off", loopVersion: 0 };

@@ -8,6 +8,8 @@ import { RequirePermission } from "../auth/permission.decorator";
 @Controller("settings")
 export class SystemSettingsController {
   constructor(private readonly settings: SystemSettingsService, private readonly models: ModelConfigService) {}
+  @Get("daily-sync") dailySync() { return this.settings.dailySync(); }
+  @Put("daily-sync") saveDailySync(@Body() body: { enabled?: unknown; time?: unknown }) { return this.settings.saveDailySync(body); }
   @Get("ai-prompt") getAiPrompt() { return this.settings.aiPrompt(); }
   @Get("ask-prompt") getAskPrompt() { return this.settings.askPrompt(); }
   @Put("ask-prompt") saveAskPrompt(@Body() body: { prompt?: unknown }) { return this.settings.saveAskPrompt(body?.prompt); }

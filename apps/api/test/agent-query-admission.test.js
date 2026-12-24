@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {prisma}=require('@eureka-atlas/database');const {createExternalFixture,queryBody}=require('./helpers/external-fixture');
+const {prisma}=require('@flarex/database');const {createExternalFixture,queryBody}=require('./helpers/external-fixture');
 const {ExternalDataService}=require('../dist/external-api/external-data.service');
 test('plugin admission binds tasks atomically, preserves original replay and rejects cross-context keys',async()=>{
  const f=await createExternalFixture(),original=prisma.$transaction;let revision=1,checked=0;

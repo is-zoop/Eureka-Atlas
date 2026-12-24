@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { ExternalApiOperation } from "@eureka-atlas/types";
+import type { ExternalApiOperation } from "@flarex/types";
 import { CircleAlert, Play, RefreshCw, Square } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

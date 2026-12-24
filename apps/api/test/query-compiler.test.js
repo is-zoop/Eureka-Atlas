@@ -58,6 +58,32 @@ test("accepts a published derived metric expression", () => {
   assert.match(result.sql, /SUM\(gmv\) \/ NULLIF\(SUM\(visitor\), 0\)/);
 });
 
+test("accepts literals and IN in derived metrics, but requires non-aggregate dependencies in GROUP BY", () => {
+  const data = pkg();
+  data.metrics[0].formula = "IF(shop_id='amount', SUM(gmv), IF(shop_id IN ('num', 'rate'), SUM(gmv) / NULLIF(SUM(visitor), 0), NULL))";
+  const compiler = new QueryCompilerService();
+  const input = { table_id: "table-1", metric_ids: ["rate"], dimension_ids: ["shop"], date_range: { start: "20260901", end: "20260930" } };
+  const result = compiler.compileQuery(data, input);
+  assert.ok(result.sql.includes(data.metrics[0].formula));
+  assert.match(result.sql, /GROUP BY `shop_id`/);
+  assert.throws(() => compiler.compileQuery(data, { ...input, dimension_ids: [] }), /未参与分组.*店铺（shop_id）/);
+  assert.throws(() => compiler.compileDataQuery(data, { table_id: "table-1", mode: "AGGREGATE", field_ids: ["rate"], filters: [{ field_id: "ds", preset: "CUSTOM", start: "2026-09-01", end: "2026-09-30" }] }), /未参与分组/);
+  data.metrics[0].formula = 'SUM(IF(shop_id="amount", gmv, 0))';
+  assert.ok(compiler.compileQuery(data, { ...input, dimension_ids: [] }).sql.includes(data.metrics[0].formula));
+});
+
+test("rejects unknown derived fields and unsafe SQL using the shared formula rules", () => {
+  const data = pkg();
+  const compiler = new QueryCompilerService();
+  const input = { table_id: "table-1", metric_ids: ["rate"], date_range: { start: "20260901", end: "20260930" } };
+  data.metrics[0].formula = "SUM(missing)";
+  assert.throws(() => compiler.compileQuery(data, input), /未发布字段：missing/);
+  for (const formula of ["custom(gmv)", "SUM(gmv) FROM secret", "SUM(gmv) OVER ()", "SUM(gmv), SUM(visitor)", "IF(TRUE, SUM(gmv))"]) {
+    data.metrics[0].formula = formula;
+    assert.throws(() => compiler.compileQuery(data, input), /派生指标 转化率/);
+  }
+});
+
 test("uses latest configured snapshot partition without accepting a default date range", () => {
   const compiler = new QueryCompilerService();
   const result = compiler.compileQuery(pkg("FULL_SNAPSHOT"), { table_id: "table-1", metric_ids: ["gmv"] }, { snapshotDate: "20260929" });

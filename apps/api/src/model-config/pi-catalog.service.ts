@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
-import { prisma } from "@eureka-atlas/database";
+import { prisma } from "@flarex/database";
 import type { Models, ModelsStoreEntry, Provider } from "@earendil-works/pi-ai" with { "resolution-mode": "import" };
 import { mergePiModels, parsePiCatalog, piCatalogOverlay } from "./pi-model-catalog";
 
@@ -79,7 +79,7 @@ export class PiCatalogService implements OnModuleInit, OnModuleDestroy {
     const saved = await prisma.systemSetting.findUnique({ where: { key: catalogKey(id) } });
     const stored = saved ? JSON.parse(saved.value) as ModelsStoreEntry : undefined;
     if (!force && stored?.checkedAt && Date.now() - stored.checkedAt < freshnessWindow) return;
-    const headers: Record<string, string> = { accept: "application/json", "User-Agent": "Eureka-Atlas/pi-ai" };
+    const headers: Record<string, string> = { accept: "application/json", "User-Agent": "FlareX/pi-ai" };
     if (stored?.models.length && stored.etag) headers["if-none-match"] = stored.etag;
     const response = await fetch("https://pi.dev/api/models/providers/" + encodeURIComponent(id), { headers, signal });
     signal.throwIfAborted();

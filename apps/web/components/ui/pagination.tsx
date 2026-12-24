@@ -28,7 +28,7 @@ export function Pagination({ currentPage, totalPages, onPageChange, pageSize, on
   return (
     <nav aria-label="查询结果分页" className={cn("flex flex-wrap items-center gap-3 text-xs", className)} {...props}>
       {pageSize !== undefined && onPageSizeChange && pageSizeOptions && (
-        <Combobox className="h-8 w-28" inputClassName="justify-between border border-slate-200 bg-white px-2.5" searchable={false} menuPlacement="top" aria-label="每页行数" value={String(pageSize)} onValueChange={value => onPageSizeChange(Number(value))} options={pageSizeOptions.map(option => ({ value: String(option.value), label: option.label }))} />
+        <Combobox className="h-8 w-28" inputClassName="justify-between border border-[var(--ea-border-default)] bg-white px-2.5" searchable={false} menuPlacement="top" aria-label="每页行数" value={String(pageSize)} onValueChange={value => onPageSizeChange(Number(value))} options={pageSizeOptions.map(option => ({ value: String(option.value), label: option.label }))} />
       )}
       <ul className="flex items-center gap-1">
         <li><Button variant="outline" size="icon-sm" aria-label="上一页" disabled={currentPage <= 1} onClick={() => onPageChange(currentPage - 1)}><ChevronLeft className="size-4" /></Button></li>

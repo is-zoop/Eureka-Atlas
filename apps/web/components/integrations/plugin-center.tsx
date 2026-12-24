@@ -73,7 +73,7 @@ export function PluginCenter() {
     );
   };
   return (
-    <main className="flex min-h-0 flex-col lg:h-[calc(100dvh-105px)]">
+    <main className="flex min-h-0 flex-col lg:h-[calc(100dvh-32px)]">
       <IntegrationsTabs
         help={
           <TooltipProvider delayDuration={150}>
@@ -97,7 +97,7 @@ export function PluginCenter() {
               >
                 <div className="space-y-3">
                   <p className="font-semibold">
-                    把 Atlas 的业务数据查询能力交给 AI
+                    把 FlareX 的业务数据查询能力交给 AI
                   </p>
                   <p>
                     插件让 AI
@@ -107,7 +107,7 @@ export function PluginCenter() {
                     OpenAI Codex 和 Claude Code 提供独立插件包；另提供 Eureka
                     专用包，供管理员上传 Haze 插件市场后，在已支持组织插件功能的
                     Eureka 中安装。尚未完成真实安装与查询联调。各端连接同一个
-                    Atlas 服务。其他支持远程 MCP
+                    FlareX 服务。其他支持远程 MCP
                     的桌面或命令行软件也可连接工具服务，但不会自动获得插件中的问数规则。
                   </p>
                   <p>

@@ -1,6 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import type { Type as TypeBox } from "typebox" with { "resolution-mode": "import" };
-import type { AskClarification, AskClarificationRequest } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { AskClarification, AskClarificationRequest } from "@flarex/types" with { "resolution-mode": "import" };
 
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};

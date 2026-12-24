@@ -1,10 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, prisma } from "@eureka-atlas/database";
+import { Prisma, prisma } from "@flarex/database";
 import { DEFAULT_AI_SYSTEM_PROMPT } from "../governance/ai-prompt";
 import { ASK_SYSTEM_PROMPT } from "../ask/ask-prompt";
+import type { DailySyncSchedule } from "@flarex/types" with { "resolution-mode": "import" };
 
 const aiPromptKey = "ai_system_prompt";
 const askPromptKey = "ask_system_prompt";
+const dailySyncKey = "daily_metadata_sync";
+const defaultDailySync = { enabled: false, time: "03:00" };
 export const DEFAULT_GOVERNANCE_OPTIONS = {
   dataDomains: ["商品企划", "设计研发", "采购管理", "销售管理", "商品运营", "仓库管理", "客服管理", "财务管理", "人资管理", "运维管理"],
   permissionRelations: ["品牌项目名", "财务店铺名称", "ERP店铺名称", "平台店铺名称"],
@@ -16,6 +19,40 @@ type GovernanceOptionGroups = { dataDomains: GovernanceOptionRecord[]; permissio
 type GovernanceOptionType = "DATA_DOMAIN" | "PERMISSION_RELATION";
 @Injectable()
 export class SystemSettingsService {
+  async readDailySync() {
+    const row = await prisma.systemSetting.findUnique({ where: { key: dailySyncKey } });
+    const schedule = row ? JSON.parse(row.value) as typeof defaultDailySync : defaultDailySync;
+    return { ...schedule, updatedAt: row?.updatedAt };
+  }
+
+  async dailySync(): Promise<DailySyncSchedule> {
+    const [{ enabled, time }, [lastRun]] = await Promise.all([
+      this.readDailySync(),
+      prisma.$queryRaw<NonNullable<DailySyncSchedule["lastRun"]>[]>`
+        SELECT r.day::text AS day, r."finishedAt" IS NOT NULL AS finished,
+          count(s."syncSpaceId")::int AS spaces, count(*) FILTER (WHERE s."capturedBySchedule")::int AS captured
+        FROM daily_storage_run r LEFT JOIN daily_storage_snapshot s ON s.day = r.day AND s.scheduled
+        GROUP BY r.day ORDER BY r.day DESC LIMIT 1
+      `,
+    ]);
+    return { enabled, time, lastRun: lastRun ?? null };
+  }
+
+  async saveDailySync(body: { enabled?: unknown; time?: unknown }) {
+    const { enabled, time } = body ?? {};
+    if (typeof enabled !== "boolean" || typeof time !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      throw new BadRequestException("请选择有效的同步时间。");
+    }
+    const value = JSON.stringify({ enabled, time });
+    await prisma.$executeRaw`
+      INSERT INTO system_setting (id, key, value, "updatedAt")
+      VALUES (${crypto.randomUUID()}, ${dailySyncKey}, ${value}, CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, "updatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+      WHERE system_setting.value IS DISTINCT FROM EXCLUDED.value
+    `;
+    return this.dailySync();
+  }
+
   askPrompt() { return this.promptSetting(askPromptKey, ASK_SYSTEM_PROMPT); }
   saveAskPrompt(value: unknown) { return this.savePrompt(askPromptKey, ASK_SYSTEM_PROMPT, value); }
   resetAskPrompt() { return this.resetPrompt(askPromptKey, ASK_SYSTEM_PROMPT); }

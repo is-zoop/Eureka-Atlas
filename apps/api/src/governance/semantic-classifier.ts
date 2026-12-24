@@ -1,4 +1,4 @@
-import { ColumnSemanticType } from "@eureka-atlas/database";
+import { ColumnSemanticType } from "@flarex/database";
 
 const numeric =
   /^(tinyint|smallint|int|integer|bigint|float|double|real|decimal|numeric)(\b|\()/i;

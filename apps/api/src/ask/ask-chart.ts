@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import type { AskChartSpec, AskSavedQueryResult } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { AskChartSpec, AskSavedQueryResult } from "@flarex/types" with { "resolution-mode": "import" };
 
 const numericType = /^(tinyint|smallint|int|integer|bigint|float|double|decimal|numeric|number|real)/i;
 const numericValue = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;

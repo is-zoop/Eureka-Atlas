@@ -2,11 +2,11 @@ import { BadRequestException, Injectable, UnauthorizedException } from "@nestjs/
 import { createHash, randomBytes } from "node:crypto";
 import { parse } from "cookie";
 import type { Request, Response } from "express";
-import { prisma } from "@eureka-atlas/database";
+import { prisma } from "@flarex/database";
 import { CredentialCryptoService } from "../datasource/credential-crypto.service";
 import { HazeAuthService } from "./haze-auth.service";
 
-export const SESSION_COOKIE = "eureka_atlas_session";
+export const SESSION_COOKIE = "flarex_session";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 export function personalCredentialFromRequest(request: Request) {
   const match = /^Bearer[ \t]+([A-Za-z0-9_-]{1,256})$/i.exec(request.get("authorization") ?? "");
@@ -22,9 +22,14 @@ export class AuthService {
     return { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/" };
   }
 
-  private sessionId(request: Request): string | undefined {
+  private sessionCookieSecret(request: Request): string | undefined {
     const value = parse(request.headers.cookie || "")[SESSION_COOKIE];
-    return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? digest(value) : undefined;
+    return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : undefined;
+  }
+
+  private sessionId(request: Request): string | undefined {
+    const value = this.sessionCookieSecret(request);
+    return value ? digest(value) : undefined;
   }
 
   async login(input: unknown, request: Request, response: Response) {
@@ -76,6 +81,38 @@ export class AuthService {
   async authenticatePersonalCredential(credential: string) {
     if (!/^[A-Za-z0-9_-]{1,256}$/.test(credential)) throw new UnauthorizedException("个人凭证无效。");
     return this.haze.personalCredentialUser(credential);
+  }
+
+  async refresh(request: Request, response: Response) {
+    const secret = this.sessionCookieSecret(request);
+    const id = secret ? digest(secret) : undefined;
+    const session = id ? await prisma.authSession.findUnique({ where: { id } }) : null;
+    response.setHeader("Cache-Control", "no-store");
+    if (!session || !secret) {
+      response.clearCookie(SESSION_COOKIE, this.cookieOptions());
+      throw new UnauthorizedException("请先登录。");
+    }
+    try {
+      if (session.expiresAt.getTime() <= Date.now()) throw new UnauthorizedException("登录已过期，请重新登录。");
+      const startedAt = Date.now();
+      const result = await this.haze.refresh(this.crypto.decrypt(session.tokenEncrypted));
+      if (result.user.member_no !== session.memberNo) throw new UnauthorizedException("登录已失效，请重新登录。");
+      const expiresAt = new Date(startedAt + result.expiresIn * 1000);
+      if (expiresAt.getTime() <= Date.now()) throw new UnauthorizedException("登录已失效，请重新登录。");
+      const updated = await prisma.authSession.updateMany({
+        where: { id, memberNo: session.memberNo },
+        data: { tokenEncrypted: this.crypto.encrypt(result.token), expiresAt },
+      });
+      if (updated.count === 0) throw new UnauthorizedException("登录已失效，请重新登录。");
+      response.cookie(SESSION_COOKIE, secret, { ...this.cookieOptions(), maxAge: Math.max(0, expiresAt.getTime() - Date.now()) });
+      return { user: result.user, expires_in: result.expiresIn };
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        await prisma.authSession.deleteMany({ where: { id } });
+        response.clearCookie(SESSION_COOKIE, this.cookieOptions());
+      }
+      throw error;
+    }
   }
 
   async logout(request: Request, response: Response) {

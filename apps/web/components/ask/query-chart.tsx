@@ -1,11 +1,11 @@
 "use client";
 
-import type { AskChartSpec } from "@eureka-atlas/types";
+import type { AskChartSpec } from "@flarex/types";
 import { chartColors, type ChartData, type ChartPoint } from "./chart-data";
 
 
 const tick = (value: number) => new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 }).format(value);
-const tip = (point: ChartPoint, data: ChartData) => point.label + "\n" + data.names.map((name, index) => name + "：" + point.raw[index] + (data.unit ? " " + data.unit : "")).join("\n");
+const tip = (point: ChartPoint, data: ChartData) => [point.label, point.detail].filter(Boolean).join("\n") + "\n" + data.names.map((name, index) => name + "：" + point.raw[index] + (data.unit ? " " + data.unit : "")).join("\n");
 
 /** SVG is part of the HTML document; saved values remain exact in titles and the result table. */
 export function QueryChart({ data, spec }: { data: ChartData; spec: AskChartSpec }) {

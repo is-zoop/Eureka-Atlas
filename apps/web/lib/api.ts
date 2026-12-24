@@ -1,8 +1,8 @@
 // Browser requests stay on the current origin; Next.js proxies them to the API.
 const API_BASE_URL = "/api";
-export const AUTH_UNAUTHORIZED_EVENT = "eureka-atlas:unauthorized";
-export const AUTH_REVALIDATE_EVENT = "eureka-atlas:revalidate-auth";
-export const AUTH_ACCOUNT_CHANGED_EVENT = "eureka-atlas:account-changed";
+export const AUTH_UNAUTHORIZED_EVENT = "flarex:unauthorized";
+export const AUTH_REVALIDATE_EVENT = "flarex:revalidate-auth";
+export const AUTH_ACCOUNT_CHANGED_EVENT = "flarex:account-changed";
 let generation = 0;
 const active = new Set<AbortController>();
 

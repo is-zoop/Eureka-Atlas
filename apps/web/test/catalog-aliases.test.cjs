@@ -57,7 +57,7 @@ function fixture(kind) {
       requests.push(url);
       const q = (new URL(url, "http://api").searchParams.get("q") || "").toLowerCase();
       const items = rows.filter(row => [row.name, row.description, ...row.aliases].some(value => value.toLowerCase().includes(q))).map(row => ({ ...row }));
-      return { items, total: items.length, page: 1, totalPages: 1, filters: { types: [], dataSources: [] } };
+      return { items, total: items.length, page: 1, totalPages: 1, filters: { types: [], maintainers: [] } };
     } };
     return new Proxy({}, { get: (_, property) => property === "__esModule" ? false : String(property) });
   };
@@ -70,7 +70,7 @@ function fixture(kind) {
 }
 
 for (const kind of ["metrics", "dimensions"]) {
-  const metric = kind === "metrics", aliasColumn = metric ? 4 : 3, columns = metric ? 9 : 7;
+  const metric = kind === "metrics", aliasColumn = metric ? 4 : 3, columns = metric ? 10 : 8;
   test(`${kind}: aliases appear immediately after the description at a fixed width with an accessible Tooltip`, async () => {
     const f = fixture(kind);
     f.render(); await f.flush();
@@ -115,10 +115,10 @@ for (const kind of ["metrics", "dimensions"]) {
       return Number(match[1]) / 100;
     });
     assert.ok(Math.abs(fractions.reduce((sum, value) => sum + value, 0) - 1) < 0.0001);
-    for (const width of [metric ? 1280 : 1024, 1440, 2200]) {
+    for (const width of [metric ? 1440 : 1200, 1600, 2200]) {
       const widths = cols.map(col => {
-        if (col.props.style) return (width - 380) * Number.parseFloat(col.props.style.width) / 100;
-        return { "w-11": 44, "w-[240px]": 240, "w-24": 96 }[col.props.className];
+        if (col.props.style) return (width - 336) * Number.parseFloat(col.props.style.width) / 100;
+        return { "w-[240px]": 240, "w-24": 96 }[col.props.className];
       });
       assert.ok(widths.every(value => Number.isFinite(value) && value > 0), "every column needs an explicit width");
       assert.ok(Math.abs(widths.reduce((sum, value) => sum + value, 0) - width) < 0.0001);
@@ -148,7 +148,7 @@ for (const kind of ["metrics", "dimensions"]) {
     const f = fixture(kind);
     f.render(); await f.flush();
     let tree = f.render();
-    const expand = flatten(tree).find(node => node.type === "Button" && node.props.size === "icon-sm");
+    const expand = flatten(tree).find(node => node.type === "button" && typeof node.props["aria-expanded"] === "boolean");
     expand.props.onClick();
     assert.ok(flatten(f.render()).some(node => node.type === "TableCell" && node.props.colSpan === columns));
     flatten(tree).find(node => node.type === "InputGroupInput").props.onChange({ target: { value: "merchandise" } });

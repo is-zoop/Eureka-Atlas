@@ -33,7 +33,7 @@ function workspace(published) {
 }
 const semanticPackage = { fields: [{ column: "order_id" }], metrics: [], updated_at: "2026-10-09", completeness: { status: "COMPLETE", issues: [] } };
 
-function harness({ semantic = null, packageResult = semanticPackage, metadataError, role = "ADMIN" } = {}) {
+function harness({ semantic = null, packageResult = semanticPackage, metadataError, role = "ADMIN", refresh } = {}) {
   const states = [];
   const calls = [];
   let cursor = 0;
@@ -43,6 +43,11 @@ function harness({ semantic = null, packageResult = semanticPackage, metadataErr
   let params = Promise.resolve({ id: "A" });
   const react = {
     useMemo: fn => fn(),
+    useRef(initial) {
+      const index = cursor++;
+      states[index] ??= { current: initial };
+      return states[index];
+    },
     useState(initial) {
       const index = cursor++;
       if (!(index in states)) states[index] = initial;
@@ -50,8 +55,9 @@ function harness({ semantic = null, packageResult = semanticPackage, metadataErr
     },
     useEffect(fn) { if (runEffect) pendingEffect = fn; },
   };
-  const api = async url => {
+  const api = async (url, options) => {
     calls.push(url);
+    if (url.endsWith("/refresh-schema")) return refresh(url, options);
     if (url.endsWith("/columns")) return columns;
     if (url.startsWith("/metadata/")) {
       if (metadataError) throw metadataError;
@@ -65,7 +71,7 @@ function harness({ semantic = null, packageResult = semanticPackage, metadataErr
     throw new Error(`Unexpected request: ${url}`);
   };
   const localRequire = name => {
-    if (name === "@eureka-atlas/types") return require(name);
+    if (name === "@flarex/types") return require(name);
     if (name === "@/lib/auth") return { useAuth: () => ({ user: { role_code: role } }) };
     if (name === "react") return react;
     if (name === "react/jsx-runtime") return require(name);
@@ -172,9 +178,43 @@ test("asset details keep fields and packages visible but expose governance links
       assertBasicInformation(tree);
       const links = flatten(tree).filter(node => node.type === "Link" && node.props.href.startsWith("/governance/"));
       assert.equal(links.length > 0, ["SYSTEM_ADMIN", "ADMIN"].includes(role));
+      assert.equal(flatten(tree).some(node => node.type === "Button" && text(node).includes("更新 Schema")), links.length > 0);
       assert.equal(flatten(tree).some(node => node.type === "SemanticPackageDialog"), Boolean(semantic));
     }
   }
+});
+
+test("refreshing a table sends one POST and updates its fields in place", async () => {
+  let finishRefresh;
+  const apiResponse = new Promise(resolve => { finishRefresh = resolve; });
+  const ui = harness({ refresh: (url, options) => {
+    assert.equal(url, "/metadata/tables/A/refresh-schema");
+    assert.equal(options.method, "POST");
+    return apiResponse;
+  } });
+  const refreshButton = () => flatten(ui.render()).find(node => node.type === "Button" && text(node).includes("更新 Schema"));
+  await ui.settle();
+  const request = refreshButton().props.onClick();
+  assert.equal(refreshButton().props.disabled, true);
+  await refreshButton().props.onClick();
+  finishRefresh({ table: { ...detail, comment: "新表注释" }, columns: [...columns, { id: "D", name: "currency" }] });
+  await request;
+  const tree = ui.render();
+  assert.equal(refreshButton().props.disabled, false);
+  assert.equal(ui.calls.filter(url => url.endsWith("/refresh-schema")).length, 1);
+  assert.ok(flatten(tree).some(node => node.type.name === "SummaryItem" && node.props.label === "表注释" && node.props.value === "新表注释"));
+  assert.deepEqual(flatten(tree).find(node => node.type.name === "FieldList").props.columns.map(column => column.name), ["order_id", "currency"]);
+  assert.ok(text(tree).includes("Schema 已更新"));
+});
+
+test("a failed refresh keeps the currently displayed table available", async () => {
+  const ui = harness({ refresh: async () => { throw new Error("源表不存在或当前数据源账号无权访问。"); } });
+  await ui.settle();
+  const button = flatten(ui.render()).find(node => node.type === "Button" && text(node).includes("更新 Schema"));
+  await button.props.onClick();
+  const tree = ui.render();
+  assertBasicInformation(tree);
+  assert.ok(flatten(tree).some(node => node.props?.role === "alert" && text(node).includes("源表不存在")));
 });
 
 test("a late package response cannot update an unmounted page", async () => {

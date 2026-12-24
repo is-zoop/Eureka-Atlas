@@ -34,7 +34,7 @@ export class ExternalExceptionFilter implements ExceptionFilter {
     const request = host.switchToHttp().getRequest<TracedRequest>(), response = host.switchToHttp().getResponse<Response>();
     if(/^\/api\/mcp\/?$/.test(request.path)) {
       const requestId=trace(request,response),error=safeExternalError(cause);
-      if(error.status===401)response.setHeader("WWW-Authenticate",'Bearer realm="Atlas"');
+      if(error.status===401)response.setHeader("WWW-Authenticate",'Bearer realm="FlareX"');
       if(error.status===429&&!response.hasHeader("Retry-After"))response.setHeader("Retry-After","3");
       return response.status(error.status).json({jsonrpc:"2.0",id:null,error:{code:-32000,message:error.message,data:{code:error.code,request_id:requestId}}});
     }

@@ -9,7 +9,7 @@ const matrix = {
 };
 
 test("one shared policy defines all four Haze roles and denies missing or unknown roles", async () => {
-  const { hasPermission, isAuthRole } = await import("@eureka-atlas/types");
+  const { hasPermission, isAuthRole } = await import("@flarex/types");
   const permissions = ["assets.read", "governance.write", "system.manage", "query.use"];
   for (const [role, expected] of Object.entries(matrix)) {
     assert.equal(isAuthRole(role), true);
@@ -22,7 +22,7 @@ test("one shared policy defines all four Haze roles and denies missing or unknow
 });
 
 test("page permissions cover direct links and nested pages without prefix collisions", async () => {
-  const { canAccessPage, hasPermission } = await import("@eureka-atlas/types");
+  const { canAccessPage, hasPermission } = await import("@flarex/types");
   const hasApi = role => hasPermission(role, "api.access");
   for (const [role, [, edit, manage]] of Object.entries(matrix)) {
     for (const path of ["/", "/profile", "/assets/tables", "/assets/tables/123", "/semantic/metrics", "/semantic/metrics/123", "/semantic/dimensions/123", "/query/ask/session", "/query/data"]) assert.equal(canAccessPage(role, path), true);

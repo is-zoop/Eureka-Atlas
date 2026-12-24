@@ -1,5 +1,5 @@
 import { BadGatewayException, BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { prisma } from "@eureka-atlas/database";
+import { prisma } from "@flarex/database";
 import { PiCatalogService } from "./pi-catalog.service";
 import { SubscriptionAuthService } from "./subscription-auth.service";
 import { CredentialCryptoService } from "../datasource/credential-crypto.service";
@@ -63,7 +63,7 @@ export class ModelConfigService {
   async list() { return (await prisma.modelProvider.findMany({ include: { models: { orderBy: { displayName: "asc" } } }, orderBy: { name: "asc" } })).map((provider) => this.publicProvider(provider)); }
   async available() {
     const pi = await loadEsm("@earendil-works/pi-ai");
-    const models = await prisma.modelConfig.findMany({ include: { provider: true }, orderBy: [{ provider: { name: "asc" } }, { displayName: "asc" }] });
+    const models = await prisma.modelConfig.findMany({ where: { enabled: true }, include: { provider: true }, orderBy: [{ provider: { name: "asc" } }, { displayName: "asc" }] });
     const subscriptionIds = [...new Set(models.filter((model) => model.provider.authMode === "OAUTH" && model.provider.oauthEncrypted).map((model) => model.providerId))];
     const subscriptionModels = new Map(await Promise.all(subscriptionIds.map(async (id) => [id, new Set((await this.subscriptions.catalog(id)).map((model) => model.id))] as const)));
     return Promise.all(models.filter((model) => model.provider.authMode === "OAUTH" ? subscriptionModels.get(model.providerId)?.has(model.modelId) : Boolean(model.provider.apiKeyEncrypted)).map(async (model) => {
@@ -73,6 +73,7 @@ export class ModelConfigService {
         modelId: model.modelId,
         displayName: model.displayName || model.modelId,
         providerName: model.provider.name,
+        providerBuiltinId: model.provider.builtinId,
         testStatus: model.lastTestStatus,
         reasoning: model.reasoning,
         thinkingLevels: pi.getSupportedThinkingLevels(runtimeModel.value),
@@ -110,10 +111,31 @@ export class ModelConfigService {
     const provider = await this.provider(providerId); const data = object(input, "Model"); const modelId = text(data.modelId);
     if (!modelId) throw new BadRequestException("Model ID is required"); const protocol = text(data.protocol) || provider.protocol;
     if (provider.kind === "CUSTOM" && !customProtocols.has(protocol)) throw new BadRequestException("Unsupported custom model protocol");
-    try { return await prisma.modelConfig.create({ data: { providerId, modelId, displayName: text(data.displayName) || null, protocol, contextWindow: positiveInt(data.contextWindow, 128000), maxTokens: positiveInt(data.maxTokens, 16384), reasoning: Boolean(data.reasoning), headers: stringMap(data.headers, "Headers") as any, compat: object(data.compat, "Compatibility") as any, cost: object(data.cost, "Cost") as any } }); } catch (error) { if (String(error).includes("Unique constraint")) throw new ConflictException("This model is already configured for the provider"); throw error; }
+    try { return await prisma.modelConfig.create({ data: { providerId, modelId, displayName: text(data.displayName) || null, protocol, contextWindow: positiveInt(data.contextWindow, 128000), maxTokens: positiveInt(data.maxTokens, 16384), reasoning: Boolean(data.reasoning), enabled: data.enabled === undefined ? true : Boolean(data.enabled), headers: stringMap(data.headers, "Headers") as any, compat: object(data.compat, "Compatibility") as any, cost: object(data.cost, "Cost") as any } }); } catch (error) { if (String(error).includes("Unique constraint")) throw new ConflictException("This model is already configured for the provider"); throw error; }
   }
 
-  async updateModel(id: string, input: unknown) { const current = await this.model(id); const data = object(input, "Model"); return prisma.modelConfig.update({ where: { id }, data: { modelId: data.modelId === undefined ? undefined : text(data.modelId) || current.modelId, protocol: data.protocol === undefined ? undefined : text(data.protocol) || current.protocol, displayName: data.displayName === undefined ? undefined : text(data.displayName) || null, contextWindow: data.contextWindow === undefined ? undefined : positiveInt(data.contextWindow, current.contextWindow), maxTokens: data.maxTokens === undefined ? undefined : positiveInt(data.maxTokens, current.maxTokens), reasoning: data.reasoning === undefined ? undefined : Boolean(data.reasoning), headers: data.headers === undefined ? undefined : { ...stringMap(current.headers, "Headers"), ...stringMap(data.headers, "Headers") } as any, compat: data.compat === undefined ? undefined : object(data.compat, "Compatibility") as any, cost: data.cost === undefined ? undefined : object(data.cost, "Cost") as any } }); }
+  async updateModel(id: string, input: unknown) {
+    const current = await this.model(id);
+    const data = object(input, "Model");
+    if (data.enabled === false && await this.activeId() === id) {
+      throw new BadRequestException("请先在「AI 提示词」中切换当前 AI 建议模型，再停用此模型");
+    }
+    return prisma.modelConfig.update({
+      where: { id },
+      data: {
+        modelId: data.modelId === undefined ? undefined : text(data.modelId) || current.modelId,
+        protocol: data.protocol === undefined ? undefined : text(data.protocol) || current.protocol,
+        displayName: data.displayName === undefined ? undefined : text(data.displayName) || null,
+        contextWindow: data.contextWindow === undefined ? undefined : positiveInt(data.contextWindow, current.contextWindow),
+        maxTokens: data.maxTokens === undefined ? undefined : positiveInt(data.maxTokens, current.maxTokens),
+        reasoning: data.reasoning === undefined ? undefined : Boolean(data.reasoning),
+        enabled: data.enabled === undefined ? undefined : Boolean(data.enabled),
+        headers: data.headers === undefined ? undefined : { ...stringMap(current.headers, "Headers"), ...stringMap(data.headers, "Headers") } as any,
+        compat: data.compat === undefined ? undefined : object(data.compat, "Compatibility") as any,
+        cost: data.cost === undefined ? undefined : object(data.cost, "Cost") as any,
+      },
+    });
+  }
   async removeModel(id: string) { if (await this.activeId() === id) throw new BadRequestException("Select a different current AI model before deleting it"); await this.model(id); await prisma.modelConfig.delete({ where: { id } }); return { success: true }; }
 
   async discover(providerId: string) {
@@ -134,6 +156,7 @@ export class ModelConfigService {
     const id = requestedModelId || await this.activeId();
     if (!id) throw new BadRequestException("Configure and select a current AI model first");
     const config = await this.model(id, true);
+    if (config.enabled === false) throw new BadRequestException("该模型已停用，请先在 AI 配置中启用");
     if (!this.hasCredential(config.provider)) throw new BadRequestException("请配置 API Key 或登录订阅账号");
     const runtimeModel = await this.runtimeModel(config);
     const pi = await loadEsm("@earendil-works/pi-ai");
@@ -153,7 +176,7 @@ export class ModelConfigService {
     };
   }
 
-  async setActive(id: unknown) { const modelId = text(id); if (!modelId) { await prisma.systemSetting.deleteMany({ where: { key: activeModelKey } }); return this.current(); } const model = await this.model(modelId, true); if (!this.hasCredential(model.provider)) throw new BadRequestException("请配置 API Key 或登录订阅账号"); await prisma.systemSetting.upsert({ where: { key: activeModelKey }, create: { key: activeModelKey, value: model.id }, update: { value: model.id } }); return this.current(); }
+  async setActive(id: unknown) { const modelId = text(id); if (!modelId) { await prisma.systemSetting.deleteMany({ where: { key: activeModelKey } }); return this.current(); } const model = await this.model(modelId, true); if (model.enabled === false) throw new BadRequestException("请先启用该模型"); if (!this.hasCredential(model.provider)) throw new BadRequestException("请配置 API Key 或登录订阅账号"); await prisma.systemSetting.upsert({ where: { key: activeModelKey }, create: { key: activeModelKey, value: model.id }, update: { value: model.id } }); return this.current(); }
   async current() { const id = await this.activeId(); if (!id) return { activeModelId: null, activeModel: null }; const model = await prisma.modelConfig.findUnique({ where: { id }, include: { provider: true } }); return { activeModelId: model?.id ?? null, activeModel: model ? { id: model.id, displayName: model.displayName || model.modelId, modelId: model.modelId, providerName: model.provider.name, testStatus: model.lastTestStatus } : null }; }
 
   private async complete(config: any, system: string, user: string, signal?: AbortSignal, overrideMaxTokens?: number) {

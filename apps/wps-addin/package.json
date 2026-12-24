@@ -1,5 +1,5 @@
 {
-  "name": "@eureka-atlas/wps-addin",
+  "name": "@flarex/wps-addin",
   "version": "0.4.1",
   "private": true,
   "type": "module",
@@ -14,7 +14,7 @@
     "package:windows": "pwsh -NoProfile -File installer/build.ps1"
   },
   "dependencies": {
-    "@eureka-atlas/types": "workspace:*",
+    "@flarex/types": "workspace:*",
     "@radix-ui/react-dialog": "^1.1.6",
     "@radix-ui/react-slot": "^1.2.0",
     "@radix-ui/react-tooltip": "^1.2.9",

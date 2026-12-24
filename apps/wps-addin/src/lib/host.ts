@@ -9,7 +9,7 @@ export interface WpsApplication {
 export function getApplication(): WpsApplication {
   const app = window.Application;
   if (!app || typeof app.CreateTaskPane !== "function") {
-    throw new Error("未连接 WPS。请从 WPS 表格的 Atlas 菜单打开助手，浏览器预览不能操作工作簿。");
+    throw new Error("未连接 WPS。请从 WPS 表格的 FlareX 菜单打开助手，浏览器预览不能操作工作簿。");
   }
   return app;
 }

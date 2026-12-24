@@ -9,7 +9,7 @@ import {
   DataSourceType,
   Prisma,
   prisma,
-} from "@eureka-atlas/database";
+} from "@flarex/database";
 import { DataSourceAdapterFactory } from "../metadata/database-adapters";
 import { DataSpace } from "../metadata/datasource-adapter";
 import { extname, isAbsolute, relative, resolve } from "node:path";

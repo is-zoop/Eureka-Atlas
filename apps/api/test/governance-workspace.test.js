@@ -130,12 +130,25 @@ test("partition grouping defaults on but preserves an explicit opt-out", () => {
 });
 
 test("publishing persists partition grouping for both create and update", async () => {
-  const { prisma } = require("@eureka-atlas/database");
+  const { prisma } = require("@flarex/database");
   const oldTransaction = prisma.$transaction;
   const oldFindColumns = prisma.metaColumn.findMany;
   const columns = [...fields, { id: "date", name: "date_pt", dataType: "string", isPartition: true }];
   const draftInput = { ...input, selectedColumns: ["a", "b", "date"], columns: [...input.columns, { metaColumnId: "date", metricName: "统计日期", semanticType: "PARTITION", groupable: true, candidateValueQueryable: true }] };
-  const service = new GovernanceWorkspaceService({ generateForTable: async () => {} }, {}, { syncForTable: async () => {} }, {});
+  const previousCatalogIds = { metrics: ["old-metric"], dimensions: ["old-dimension"] };
+  const catalogSteps = [];
+  const service = new GovernanceWorkspaceService({ generateForTable: async () => {} }, {}, {
+    getTableCatalogIds: async (_tx, tableId) => {
+      assert.equal(tableId, "table");
+      catalogSteps.push("read prior catalog ids");
+      return previousCatalogIds;
+    },
+    syncForTable: async (_tx, tableId, ids) => {
+      assert.equal(tableId, "table");
+      assert.deepEqual(ids, previousCatalogIds);
+      catalogSteps.push("rebuild catalog");
+    },
+  }, {});
   const draft = service.normalizeDraft(draftInput, columns, table);
   service.task = async () => ({ id: "task", metaTableId: "table", selectedColumns: draft.selectedColumns, metaTable: table, review: { tableDraft: draft.table, columnDrafts: draft.columns, metricDrafts: [] } });
   service.get = async () => ({});
@@ -146,11 +159,12 @@ test("publishing persists partition grouping for both create and update", async 
     prisma.metaColumn.findMany = async () => columns;
     prisma.$transaction = async (callback) => callback({
       tableSemantic: { upsert: async (record) => publishedTables.push(record) },
-      columnSemantic: { deleteMany: noop, upsert: async (record) => persisted.push(record) },
-      semanticMetric: { deleteMany: noop },
+      columnSemantic: { deleteMany: async () => catalogSteps.push("remove old fields"), upsert: async (record) => persisted.push(record) },
+      semanticMetric: { deleteMany: async () => catalogSteps.push("remove old calculated metrics") },
       governanceTask: { update: noop },
     });
     await service.publish("task", { member_no: "member-A", name: "发布人甲" });
+    assert.deepEqual(catalogSteps, ["read prior catalog ids", "remove old fields", "remove old calculated metrics", "rebuild catalog"]);
     for (const record of [publishedTables[0].create, publishedTables[0].update]) {
       assert.equal(record.publishedBy, "member-A");
       assert.equal(record.publishedByName, "发布人甲");
@@ -204,9 +218,9 @@ test("permission is optional for publishing and clearing a field removes a stale
 });
 
 test("publishing without a permission field persists null for both create and update", async () => {
-  const { prisma } = require("@eureka-atlas/database");
+  const { prisma } = require("@flarex/database");
   const oldTransaction = prisma.$transaction, oldFindColumns = prisma.metaColumn.findMany;
-  const service = new GovernanceWorkspaceService({ generateForTable: async () => {} }, {}, { syncForTable: async () => {} }, {});
+  const service = new GovernanceWorkspaceService({ generateForTable: async () => {} }, {}, { getTableCatalogIds: async () => ({ metrics: [], dimensions: [] }), syncForTable: async () => {} }, {});
   const draft = service.normalizeDraft({ ...input, table: { ...input.table, permissionColumnId: null, permissionRelation: null } }, fields, table);
   service.task = async () => ({ id: "task", metaTableId: "table", selectedColumns: draft.selectedColumns, metaTable: table, review: { tableDraft: draft.table, columnDrafts: draft.columns, metricDrafts: [] } });
   service.get = async () => ({});

@@ -7,12 +7,12 @@ import { CheckCircle2, CircleAlert, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "relative grid w-full grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 rounded-lg border px-4 py-3 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
+  "relative grid w-full grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 rounded-[8px] border px-4 py-3 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "border-slate-200 bg-slate-50 text-slate-800",
-        destructive: "border-rose-200 bg-rose-50 text-rose-800",
+        default: "border-[var(--ea-border-default)] bg-white text-[var(--ea-ink-primary)]",
+        destructive: "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]",
       },
     },
     defaultVariants: { variant: "default" },
@@ -52,11 +52,11 @@ export function FloatingAlert({
     return () => window.clearTimeout(timeout);
   }, [children, type]);
   const styles = type === "error"
-    ? { variant: "destructive" as const, Icon: CircleAlert, iconClassName: "text-rose-600" }
+    ? { variant: "destructive" as const, Icon: CircleAlert, iconClassName: "text-[#b91c1c]" }
     : type === "success"
-      ? { variant: "default" as const, Icon: CheckCircle2, iconClassName: "text-emerald-600", className: "border-emerald-200 bg-emerald-50 text-emerald-800" }
-      : { variant: "default" as const, Icon: Info, iconClassName: "text-slate-600" };
+      ? { variant: "default" as const, Icon: CheckCircle2, iconClassName: "text-[#146c43]", className: "border-[#c2e5d2] bg-[#edf8f2] text-[#146c43]" }
+      : { variant: "default" as const, Icon: Info, iconClassName: "text-[var(--ea-primary)]", className: "border-[#c5daf7] bg-[#eef4fc] text-[#0b4196]" };
   if (!visible) return null;
-  const content = <Alert variant={styles.variant} className={cn("fixed left-1/2 top-6 z-[100] w-[min(calc(100vw-2rem),28rem)] -translate-x-1/2 shadow-lg", styles.className)}><styles.Icon className={styles.iconClassName} /><AlertDescription>{children}</AlertDescription></Alert>;
+  const content = <Alert variant={styles.variant} className={cn("fixed left-1/2 top-6 z-[100] w-[min(calc(100vw-2rem),28rem)] -translate-x-1/2 shadow-[var(--ea-shadow-float)]", styles.className)}><styles.Icon className={styles.iconClassName} /><AlertDescription>{children}</AlertDescription></Alert>;
   return typeof document === "undefined" ? content : createPortal(content, document.body);
 }

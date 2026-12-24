@@ -1,5 +1,68 @@
-import type { ResultDisplayFormat } from "@eureka-atlas/result-format";
-export type { ResultDisplayFormat } from "@eureka-atlas/result-format";
+import type { ResultDisplayFormat } from "@flarex/result-format";
+export type { ResultDisplayFormat } from "@flarex/result-format";
+
+export type AssetObjectType = "TABLE" | "VIEW";
+
+export type DailySyncSchedule = {
+  enabled: boolean;
+  time: string;
+  lastRun: { day: string; finished: boolean; spaces: number; captured: number } | null;
+};
+
+export type StorageTrendPoint = {
+  day: string;
+  storageBytes: string | null;
+  spaces: number;
+  capturedSpaces: number;
+  physicalTables: number;
+  knownTables: number;
+};
+
+export type AssetGovernanceStatus = "UNGOVERNED" | "DRAFT" | "COMPLETED";
+export type DashboardTerm = { id: string; name: string; kind: "dimension" | "metric"; tables: number };
+export type DashboardStorage = { total: number; physical: number; known: number; storageBytes: string | null };
+export type DashboardSpace = {
+  id: string;
+  name: string;
+  sourceId: string;
+  sourceName: string;
+  statuses: Partial<Record<AssetGovernanceStatus, DashboardStorage>>;
+  terms: DashboardTerm[];
+  largest: { id: string; name: string; storageBytes: string }[];
+};
+export type DashboardTable = {
+  id: string;
+  name: string;
+  spaceId: string;
+  type: AssetObjectType;
+  governanceStatus: AssetGovernanceStatus;
+  dimensions: number;
+  metrics: number;
+  storageBytes: string | null;
+  updatedAt: string;
+};
+export type DashboardTables = {
+  items: DashboardTable[];
+  total: number;
+  storageBytes: string | null;
+  page: number;
+  pages: number;
+};
+
+export type TableRelationshipOperator = "EQ" | "NEQ" | "GT" | "GTE" | "LT" | "LTE" | "CONTAINS" | "NOT_CONTAINS";
+export type TableRelationshipCardinality = "ONE_TO_ONE" | "ONE_TO_MANY" | "MANY_TO_ONE" | "MANY_TO_MANY";
+export type TableRelationshipFilter = {
+  table: "SOURCE" | "TARGET";
+  columnId: string;
+  operator: TableRelationshipOperator;
+  value: { kind: "LITERAL"; value: string } | { kind: "PARTITION"; aggregate: "MAX" | "MIN" };
+};
+export type TableRelationship = {
+  targetTableId: string;
+  cardinality: TableRelationshipCardinality;
+  keys: Array<{ sourceColumnId: string; targetColumnId: string; operator?: TableRelationshipOperator }>;
+  filters?: TableRelationshipFilter[];
+};
 
 export type SemanticCatalogInfo = {
   id: string;
@@ -73,6 +136,7 @@ export type SemanticPackage = {
   };
   fields: SemanticPackageField[];
   metrics: SemanticPackageMetric[];
+  relationships: TableRelationship[];
   completeness: {
     status: "COMPLETE" | "INCOMPLETE";
     issues: SemanticPackageIssue[];
@@ -89,6 +153,7 @@ export type SemanticSearchRequest = {
 
 export type SemanticSearchMatch = {
   asset_id: string;
+  table_id?: string;
   name: string;
   basis: "EXACT_NAME_OR_ALIAS" | "PARTIAL_NAME_OR_ALIAS" | "DESCRIPTION";
 };
@@ -261,6 +326,7 @@ export type AskSavedQueryResult = {
   query_id: string;
   execution: QueryExecution;
   source: { business_name: string; physical_name: string; project: string; catalog: string; schema: string };
+  joined_tables?: Array<{ table_id: string; business_name: string; physical_name: string; content_version: string; snapshot_date: string | null }>;
   query_definition: QueryRequest | DimensionValuesRequest;
   condition_changes: AskConditionChanges;
   saved_at: string;
@@ -306,9 +372,9 @@ export type AskSessionUpdateRequest = { title?: string; table_ids?: string[]; mo
 export type AskRunCreateRequest = { idempotency_key: string; question: string; expected_configuration_version: number };
 export type AskClarificationRequest = AskClarificationResponse & { clarification_id: string };
 export type AuthRole = "SYSTEM_ADMIN" | "ADMIN" | "DEVELOPER" | "USER";
-export type AtlasPermission = "assets.read" | "governance.write" | "system.manage" | "query.use" | "api.access";
+export type FlareXPermission = "assets.read" | "governance.write" | "system.manage" | "query.use" | "api.access";
 
-const rolePermissions: Record<AuthRole, readonly AtlasPermission[]> = {
+const rolePermissions: Record<AuthRole, readonly FlareXPermission[]> = {
   SYSTEM_ADMIN: ["assets.read", "governance.write", "system.manage", "query.use", "api.access"],
   ADMIN: ["assets.read", "governance.write", "query.use", "api.access"],
   DEVELOPER: ["assets.read", "query.use"],
@@ -319,7 +385,7 @@ export function isAuthRole(role: unknown): role is AuthRole {
   return typeof role === "string" && Object.hasOwn(rolePermissions, role);
 }
 
-export function hasPermission(role: unknown, permission: AtlasPermission): boolean {
+export function hasPermission(role: unknown, permission: FlareXPermission): boolean {
   return isAuthRole(role) && rolePermissions[role].includes(permission);
 }
 

@@ -1,5 +1,5 @@
 import type { Credential, CredentialStore } from "@earendil-works/pi-ai" with { "resolution-mode": "import" };
-import { prisma } from "@eureka-atlas/database";
+import { prisma } from "@flarex/database";
 import { CredentialCryptoService } from "../datasource/credential-crypto.service";
 
 /** One Atlas provider row owns its credentials; Pi serializes refresh through modify. */

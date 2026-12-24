@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {prisma}=require('@eureka-atlas/database');
+const {prisma}=require('@flarex/database');
 const {AgentSessionsService}=require('../dist/integrations/agent-sessions.service');
 function fixture(){const rows=new Map(),original={};let published=['a','b'];for(const name of ['create','findFirst','updateMany'])original[name]=prisma.agentQuerySession[name];
  prisma.agentQuerySession.create=async({data})=>{const row={scopeMode:'ALL',selectedTableIds:[],revision:0,...data};rows.set(row.id,row);return row};

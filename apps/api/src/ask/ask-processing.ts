@@ -1,4 +1,4 @@
-import type { AskProcessingDetails, AskProcessingStep } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { AskProcessingDetails, AskProcessingStep } from "@flarex/types" with { "resolution-mode": "import" };
 
 export const toolLabels: Record<string, string> = {
   search_semantic_assets: "搜索资产",

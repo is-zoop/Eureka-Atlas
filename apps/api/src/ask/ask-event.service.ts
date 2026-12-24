@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { Prisma, prisma } from "@eureka-atlas/database";
-import type { AskEvent } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import { Prisma, prisma } from "@flarex/database";
+import type { AskEvent } from "@flarex/types" with { "resolution-mode": "import" };
 
 type Listener = (event: AskEvent) => void;
 

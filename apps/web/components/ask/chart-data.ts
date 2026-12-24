@@ -1,11 +1,11 @@
-import type { AskChartSpec, QueryResult } from "@eureka-atlas/types";
-import { convertUnitValue } from "@eureka-atlas/result-format";
+import type { AskChartSpec, QueryResult } from "@flarex/types";
+import { convertUnitValue } from "@flarex/result-format";
 
 export const chartColors = ["#3b82f6", "#14b8a6", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#84cc16", "#ec4899", "#f97316", "#6366f1", "#0f766e", "#a855f7", "#ca8a04", "#e11d48", "#0284c7", "#65a30d", "#c026d3", "#c2410c", "#4f46e5", "#475569"];
 export const chartTypes = [{ value: "line", label: "折线图" }, { value: "bar", label: "柱状图" }, { value: "pie", label: "饼图" }];
 export const isNumericColumn = (type: string) => /^(tinyint|smallint|int|integer|bigint|float|double|decimal|numeric|number|real)/i.test(type);
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-export type ChartPoint = { label: string; values: Array<number | null>; raw: string[] };
+export type ChartPoint = { label: string; detail?: string; values: Array<number | null>; raw: string[] };
 export type ChartData = { points: ChartPoint[]; names: string[]; unit: string; error?: string };
 
 const dateColumn = (column: QueryResult["columns"][number]) => /date|time|日期|月份|年月|时间/i.test(column.type + " " + column.name);

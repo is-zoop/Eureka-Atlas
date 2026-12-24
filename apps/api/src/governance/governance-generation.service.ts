@@ -10,7 +10,7 @@ import {
   AiGenerationStep,
   GovernanceTaskStatus,
   prisma,
-} from "@eureka-atlas/database";
+} from "@flarex/database";
 import { GovernanceAiService } from "./governance-ai.service";
 import {
   GovernanceWorkspaceService,

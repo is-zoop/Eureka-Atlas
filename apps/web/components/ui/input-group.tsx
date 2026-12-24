@@ -9,7 +9,7 @@ export const InputGroup = ({ className, ...props }: React.HTMLAttributes<HTMLDiv
   <div
     data-slot="input-group"
     className={cn(
-      "relative flex w-full rounded-lg border border-slate-300 bg-white shadow-sm transition-[border-color,box-shadow] focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-500/20",
+      "relative flex w-full rounded-[6px] border border-[var(--ea-border-default)] bg-white transition-[border-color,box-shadow] hover:border-[var(--ea-border-strong)] focus-within:border-[var(--ea-primary)] focus-within:ring-[3px] focus-within:ring-[var(--ea-focus-ring)]",
       className,
     )}
     {...props}
@@ -21,7 +21,7 @@ export const InputGroupInput = React.forwardRef<HTMLInputElement, React.Componen
     <Input
       ref={ref}
       data-slot="input-group-control"
-      className={cn("relative z-10 border-0 bg-transparent shadow-none focus-visible:border-0 focus-visible:ring-0", className)}
+      className={cn("relative z-10 border-0 bg-transparent shadow-none hover:border-0 focus-visible:border-0 focus-visible:ring-0", className)}
       {...props}
     />
   ),
@@ -33,7 +33,7 @@ export const InputGroupTextarea = React.forwardRef<HTMLTextAreaElement, React.Co
     <Textarea
       ref={ref}
       data-slot="input-group-control"
-      className={cn("relative z-10 border-0 bg-transparent shadow-none focus-visible:border-0 focus-visible:ring-0", className)}
+      className={cn("relative z-10 border-0 bg-transparent shadow-none hover:border-0 focus-visible:border-0 focus-visible:ring-0", className)}
       {...props}
     />
   ),
@@ -45,7 +45,7 @@ export const InputGroupAddon = ({ align = "inline-start", className, ...props }:
     data-slot="input-group-addon"
     data-align={align}
     className={cn(
-      "pointer-events-none absolute z-20 flex items-center gap-1.5 text-sm text-slate-500 [&_svg]:size-4",
+      "pointer-events-none absolute z-20 flex items-center gap-1.5 text-sm text-[var(--ea-ink-subtle)] [&_svg]:size-4",
       align === "inline-start" && "inset-y-0 left-3",
       align === "inline-end" && "inset-y-0 right-3",
       align === "block-start" && "left-3 right-3 top-2",
@@ -57,5 +57,5 @@ export const InputGroupAddon = ({ align = "inline-start", className, ...props }:
 );
 
 export const InputGroupText = ({ className, ...props }: React.HTMLAttributes<HTMLSpanElement>) => (
-  <span data-slot="input-group-text" className={cn("whitespace-nowrap text-[13px] text-slate-500", className)} {...props} />
+  <span data-slot="input-group-text" className={cn("whitespace-nowrap tabular-nums text-xs text-[var(--ea-ink-subtle)]", className)} {...props} />
 );

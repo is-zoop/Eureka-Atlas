@@ -19,6 +19,7 @@ class MockBroadcastChannel {
 const user = { member_no: "test-member", name: "测试用户", phone: "13800000000", email: null, avatar_url: null, department: "测试部门", role_code: "USER", role_name: "使用者", status: "active" };
 function fixture() {
   const browser = new EventTarget();
+  const doc = { visibilityState: "visible" };
   const requests = [];
   let reply = () => Response.json(user);
   const cache = {};
@@ -28,14 +29,14 @@ function fixture() {
     const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, `../lib/${name}.ts`), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
     const mod = { exports: {} };
     const requireModule = id => id.startsWith("./") ? load(id.slice(2)) : require(id);
-    new Function("module", "exports", "require", "window", "fetch", "BroadcastChannel", source)(mod, mod.exports, requireModule, browser, fetch, MockBroadcastChannel);
+    new Function("module", "exports", "require", "window", "document", "fetch", "BroadcastChannel", source)(mod, mod.exports, requireModule, browser, doc, fetch, MockBroadcastChannel);
     cache[name] = mod.exports;
     return mod.exports;
   };
   const auth = load("auth"); const api = load("api"); const listViews = load("list-view-state");
   browser.addEventListener(api.AUTH_UNAUTHORIZED_EVENT, auth.clearAuth);
   browser.addEventListener(api.AUTH_REVALIDATE_EVENT, () => { void auth.refreshAuth(); });
-  return { auth, api, listViews, profile: load("profile"), browser, requests, setReply(fn) { reply = fn; } };
+  return { auth, api, listViews, profile: load("profile"), browser, doc, requests, setReply(fn) { reply = fn; } };
 }
 
 test("login uses phone/password and same-origin cookies; logout clears user state", async () => {
@@ -354,4 +355,97 @@ test("profile client requests metadata by GET and full credentials only by expli
   await f.profile.resetPersonalCredential();
   assert.equal(f.requests.at(-1).url, "/api/auth/me/mcp-credential/reset");
   assert.equal(f.requests.at(-1).options.method, "POST");
+});
+
+test("session renewal refreshes on trusted visible activity, throttles renewals, survives outages and expires on 401", async () => {
+  const realNow = Date.now;
+  let now = 1_000_000;
+  Date.now = () => now;
+  const f = fixture();
+  const stop = f.auth.startSessionRenewal();
+  const trustedKeydown = () => {
+    const event = new Event("keydown");
+    Object.defineProperty(event, "isTrusted", { value: true });
+    f.browser.dispatchEvent(event);
+  };
+  try {
+    // Unauthenticated activity does not call /auth/refresh
+    trustedKeydown();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.requests.length, 0);
+
+    await f.auth.login(user.phone, "test-password");
+    f.setReply(url => url === "/api/auth/refresh" ? Response.json({ user: { ...user, name: "续期用户" }, expires_in: 3600 }) : Response.json(user));
+
+    // Untrusted and hidden-tab events are ignored
+    f.browser.dispatchEvent(new Event("keydown"));
+    f.doc.visibilityState = "hidden";
+    trustedKeydown();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.requests.filter(r => r.url === "/api/auth/refresh").length, 0);
+
+    // Trusted visible activity renews once and updates user
+    f.doc.visibilityState = "visible";
+    now += 2_000;
+    trustedKeydown();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.requests.filter(r => r.url === "/api/auth/refresh").length, 1);
+    assert.equal(f.auth.getAuthSnapshot().user.name, "续期用户");
+
+    // Activity within the 60s renewal interval does not trigger another refresh
+    now += 30_000;
+    trustedKeydown();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.requests.filter(r => r.url === "/api/auth/refresh").length, 1);
+
+    // After 60s, a transient 503 preserves the active session and backs off 5s
+    f.setReply(() => Response.json({ message: "Haze 不可用" }, { status: 503 }));
+    now += 31_000;
+    trustedKeydown();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.requests.filter(r => r.url === "/api/auth/refresh").length, 2);
+    assert.equal(f.auth.getAuthSnapshot().status, "authenticated");
+
+    // Within 5s retry backoff, no retry yet
+    now += 2_000;
+    trustedKeydown();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.requests.filter(r => r.url === "/api/auth/refresh").length, 2);
+
+    // After 5s backoff, 401 expires the session
+    f.setReply(() => Response.json({ message: "登录已过期" }, { status: 401 }));
+    now += 4_000;
+    trustedKeydown();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.requests.filter(r => r.url === "/api/auth/refresh").length, 3);
+    assert.equal(f.auth.getAuthSnapshot().status, "unauthenticated");
+  } finally {
+    stop();
+    Date.now = realNow;
+  }
+});
+
+test("late session renewal response after logout cannot resurrect an expired session", async () => {
+  const realNow = Date.now;
+  let now = 2_000_000;
+  Date.now = () => now;
+  const f = fixture();
+  const stop = f.auth.startSessionRenewal();
+  try {
+    await f.auth.login(user.phone, "test-password");
+    let finish;
+    f.setReply(() => new Promise(resolve => { finish = resolve; }));
+    now += 2_000;
+    const event = new Event("pointerdown");
+    Object.defineProperty(event, "isTrusted", { value: true });
+    f.browser.dispatchEvent(event);
+    assert.equal(f.requests.at(-1).url, "/api/auth/refresh");
+    f.auth.notifySessionExpired();
+    finish(Response.json({ user, expires_in: 3600 }));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.auth.getAuthSnapshot().status, "unauthenticated");
+  } finally {
+    stop();
+    Date.now = realNow;
+  }
 });

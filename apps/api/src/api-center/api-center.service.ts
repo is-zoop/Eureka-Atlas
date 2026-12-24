@@ -1,6 +1,6 @@
 import { Injectable, RequestMethod } from "@nestjs/common";
 import { HTTP_CODE_METADATA, METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants";
-import type { ExternalApiCatalog, ExternalApiOperation } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { ExternalApiCatalog, ExternalApiOperation } from "@flarex/types" with { "resolution-mode": "import" };
 import { ExternalApiController } from "../external-api/external-api.controller";
 import { ExternalContractService, ExternalOperationId } from "../external-api/external-contract.service";
 import { EXTERNAL_LIMITS } from "../external-api/external-limits";
@@ -19,7 +19,7 @@ export class ApiCenterService {
       const prefix = Reflect.getMetadata(PATH_METADATA, ExternalApiController);
       return { id, title: example.title, description: example.description, method, path: `/api/${prefix}/${suffix}`, success_status: Reflect.getMetadata(HTTP_CODE_METADATA, handler) ?? (method === "POST" ? 201 : 200), request_schema: plain(schemas[id].request), params_schema: plain(schemas[id].params), response_schema: plain(schemas[id].response), request_example: example.request, params_example: example.params, response_example: example.response, notes: example.notes };
     });
-    return { title: "Atlas External API", version: "v1", base_path: "/api/external/v1", authentication: "Authorization: Bearer <HAZE_PERSONAL_CREDENTIAL>；实时通过 Haze 校验，仅管理员／系统管理员可用。不使用网页登录 Cookie。", workflow: ["搜索资产", "获取 Package 和 content_version", "必要时查询候选值", "提交查询取得任务 ID", "轮询状态", "成功后读取结果；需要时取消"], limits: { ...EXTERNAL_LIMITS }, errors: [
+    return { title: "FlareX External API", version: "v1", base_path: "/api/external/v1", authentication: "Authorization: Bearer <HAZE_PERSONAL_CREDENTIAL>；实时通过 Haze 校验，仅管理员／系统管理员可用。不使用网页登录 Cookie。", workflow: ["搜索资产", "获取 Package 和 content_version", "必要时查询候选值", "提交查询取得任务 ID", "轮询状态", "成功后读取结果；需要时取消"], limits: { ...EXTERNAL_LIMITS }, errors: [
       { status: 400, code: "INVALID_REQUEST", description: "缺少参数、类型／枚举不正确、额外字段、日期或语义配置不符合要求" },
       { status: 401, code: "INVALID_CREDENTIAL", description: "未提供个人凭证、凭证无效／被重置或账号停用" },
       { status: 403, code: "FORBIDDEN", description: "当前 Haze 角色不是管理员或系统管理员" },

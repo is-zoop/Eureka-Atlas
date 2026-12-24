@@ -1,5 +1,5 @@
 import type { Type as TypeBox } from "typebox" with { "resolution-mode": "import" };
-import type { SemanticPackage } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { SemanticPackage } from "@flarex/types" with { "resolution-mode": "import" };
 
 export const scopeDataDomains = (packages: Iterable<SemanticPackage>) => [...new Set(
   [...packages].map((pkg) => pkg.table.data_domain?.trim()).filter((value): value is string => Boolean(value)),
@@ -55,8 +55,8 @@ export function askQueryParameters(Type: typeof TypeBox) {
     }, { additionalProperties: false }),
     query: Type.Object({
       ...common,
-      metric_ids: Type.Array(fieldId, { minItems: 1, description: "正式语义中的原子指标或派生指标 ID。" }),
-      dimension_ids: Type.Optional(Type.Array(fieldId, { description: "groupable=true 的维度、标签或分区字段 ID。" })),
+      metric_ids: Type.Array(fieldId, { minItems: 1, description: "主表正式语义中的原子指标或派生指标 ID。" }),
+      dimension_ids: Type.Optional(Type.Array(fieldId, { description: "主表或已选的直接关联右表中 groupable=true 的字段 ID。" })),
       order_by: Type.Optional(Type.Array(Type.Object({
         field_id: fieldId, direction: Type.Union([Type.Literal("ASC"), Type.Literal("DESC")]),
       }, { additionalProperties: false }))),

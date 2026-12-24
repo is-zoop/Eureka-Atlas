@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Nest passes Express request/response for SSE and binary exports. */
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Query, Req, Res } from "@nestjs/common";
-import type { AskClarificationRequest, AskRunCreateRequest, AskSessionCreateRequest, AskSessionUpdateRequest } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { AskClarificationRequest, AskRunCreateRequest, AskSessionCreateRequest, AskSessionUpdateRequest } from "@flarex/types" with { "resolution-mode": "import" };
 import { AskEventService } from "./ask-event.service";
 import { AskExportService } from "./ask-export.service";
 import { AskRunService } from "./ask-run.service";
@@ -91,7 +91,7 @@ export class AskController {
     const result = await this.runs.queryResult(requestMemberNo(request), runId, queryId);
     const content = await this.exporter.workbook(result);
     response.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    response.setHeader("Content-Disposition", `attachment; filename="eureka-atlas-${queryId}.xlsx"`);
+    response.setHeader("Content-Disposition", `attachment; filename="flarex-${queryId}.xlsx"`);
     response.send(Buffer.from(content));
   }
 }

@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { SelectableSemanticTablesService } = require("../dist/semantic/selectable-semantic-tables.service");
 
 const packageFor = (id, domain, businessName, project) => ({

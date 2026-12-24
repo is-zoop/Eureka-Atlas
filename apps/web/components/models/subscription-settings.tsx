@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, LoaderCircle, LogIn, LogOut, RefreshCw } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
@@ -67,7 +68,8 @@ export function SubscriptionSettings({ providerId, connected, catalogRevision, o
     };
     timer = setTimeout(() => void poll(), 300);
     return () => { disposed = true; clearTimeout(timer); };
-  }, [base, loginId, loginStatus]); // Polling observes one login; event updates never create a second flow.
+  }, [base, loginId, loginStatus]);
+
   const start = async () => {
     setBusy(true); setError(""); setInput("");
     try {
@@ -100,26 +102,113 @@ export function SubscriptionSettings({ providerId, connected, catalogRevision, o
     catch (failure) { setError(failure instanceof Error ? failure.message : "刷新失败"); }
     finally { setBusy(false); }
   };
+
   const running = login?.status === "RUNNING";
   const auth = login?.events.findLast((event) => event.type === "auth_url" || event.type === "device_code");
   const url = auth?.url ?? auth?.verificationUri;
   const validUrl = url && /^https?:\/\//i.test(url) ? url : undefined;
-  return <section className="space-y-3 rounded-lg border border-slate-200 p-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><b className="text-sm">订阅账号</b><p className="mt-1 text-xs text-slate-500">{connected ? "已登录 · 凭据由服务端加密保存，调用时自动刷新" : "未登录 · 使用供应商账号授权，无需填写 API Key"}</p></div>
-      <div className="flex gap-2">{running ? <Button type="button" size="sm" variant="outline" onClick={() => void cancel().catch(() => setError("取消失败"))}>取消登录</Button> : <>
-        <Button type="button" size="sm" disabled={busy} onClick={() => void start()}><LogIn className="size-4" />{connected ? "重新登录" : "登录订阅"}</Button>
-        {connected && <><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void refresh()}><RefreshCw className="size-4" />刷新模型</Button><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void logout()}><LogOut className="size-4" />退出</Button></>}
-      </>}</div>
-    </div>
-    {running && <div className="space-y-3 border-t border-slate-100 pt-3 text-sm">
-      <p className="flex items-center gap-2 text-slate-500"><LoaderCircle className="size-4 animate-spin" />等待完成账号授权</p>
-      {validUrl && <a href={validUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:underline">打开授权页面<ExternalLink className="size-3.5" /></a>}
-      {auth?.userCode && <p>设备验证码：<code className="select-all rounded bg-slate-100 px-2 py-1 font-mono">{auth.userCode}</code></p>}
-      {auth?.instructions && <p className="text-xs leading-5 text-slate-500">{auth.instructions}</p>}
-      {login.events.findLast((event) => event.message)?.message && <p className="text-xs text-slate-500">{login.events.findLast((event) => event.message)?.message}</p>}
-      {login.prompt && <div className="space-y-2"><p className="text-xs text-slate-500">{login.prompt.message}</p>{login.prompt.options ? <div className="flex flex-wrap gap-2">{login.prompt.options.map((option) => <Button type="button" size="sm" variant="outline" key={option.id} disabled={busy} onClick={() => void answer(option.id)}>{option.label}</Button>)}</div> : <div className="flex gap-2"><Input aria-label="授权码或回调地址" type={login.prompt.type === "secret" ? "password" : "text"} placeholder={login.prompt.placeholder ?? "粘贴授权码或回调地址"} value={input} onChange={(event) => setInput(event.target.value)} /><Button type="button" size="sm" disabled={busy || !input.trim()} onClick={() => void answer(input)}>提交</Button></div>}</div>}
-    </div>}
-    {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
-  </section>;
+
+  return (
+    <section
+      className={
+        connected
+          ? "space-y-3 rounded-[6px] border border-[#c2e5d2] bg-[#f4fbf7] px-4 py-3"
+          : "space-y-3 rounded-[6px] border border-[var(--ea-border-default)] bg-[var(--ea-bg-subtle)] px-4 py-3"
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-[var(--ea-ink-primary)]">订阅账号</span>
+          <Badge
+            className={
+              connected
+                ? "border-[#c2e5d2] bg-[#edf8f2] text-[#146c43]"
+                : "border-[var(--ea-border-default)] bg-white text-[var(--ea-ink-muted)]"
+            }
+          >
+            <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+            {connected ? "已授权" : "未登录"}
+          </Badge>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {running ? (
+            <Button type="button" size="sm" variant="outline" className="h-7 px-2.5 text-xs" onClick={() => void cancel().catch(() => setError("取消失败"))}>
+              取消登录
+            </Button>
+          ) : (
+            <>
+              <Button type="button" size="sm" variant={connected ? "outline" : "default"} className="h-7 px-2.5 text-xs" disabled={busy} onClick={() => void start()}>
+                <LogIn className="size-3.5" />
+                {connected ? "重新登录" : "登录订阅"}
+              </Button>
+              {connected && (
+                <>
+                  <Button type="button" size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={busy} onClick={() => void refresh()}>
+                    <RefreshCw className={busy ? "size-3.5 animate-spin" : "size-3.5"} />
+                    刷新目录
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" className="h-7 px-2.5 text-xs text-[#b91c1c] hover:bg-[#fef2f2] hover:text-[#b91c1c]" disabled={busy} onClick={() => void logout()}>
+                    <LogOut className="size-3.5" />
+                    退出
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {running && (
+        <div className="space-y-3 border-t border-[var(--ea-border-subtle)] pt-3 text-sm">
+          <p className="flex items-center gap-2 text-xs text-[var(--ea-ink-muted)]">
+            <LoaderCircle className="size-3.5 animate-spin" />
+            等待完成账号授权…
+          </p>
+          {validUrl && (
+            <a href={validUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ea-primary)] hover:underline">
+              打开授权页面
+              <ExternalLink className="size-3.5" />
+            </a>
+          )}
+          {auth?.userCode && (
+            <p className="text-xs text-[var(--ea-ink-secondary)]">
+              设备验证码：<code className="select-all rounded border border-[var(--ea-border-default)] bg-white px-2 py-0.5 font-mono text-[var(--ea-ink-primary)]">{auth.userCode}</code>
+            </p>
+          )}
+          {auth?.instructions && <p className="text-xs leading-5 text-[var(--ea-ink-muted)]">{auth.instructions}</p>}
+          {login.events.findLast((event) => event.message)?.message && (
+            <p className="text-xs text-[var(--ea-ink-muted)]">{login.events.findLast((event) => event.message)?.message}</p>
+          )}
+          {login.prompt && (
+            <div className="space-y-2">
+              <p className="text-xs text-[var(--ea-ink-muted)]">{login.prompt.message}</p>
+              {login.prompt.options ? (
+                <div className="flex flex-wrap gap-2">
+                  {login.prompt.options.map((option) => (
+                    <Button type="button" size="sm" variant="outline" key={option.id} disabled={busy} onClick={() => void answer(option.id)}>
+                      {option.label}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    aria-label="授权码或回调地址"
+                    type={login.prompt.type === "secret" ? "password" : "text"}
+                    placeholder={login.prompt.placeholder ?? "粘贴授权码或回调地址"}
+                    value={input}
+                    onChange={(event) => setInput(event.target.value)}
+                  />
+                  <Button type="button" size="sm" disabled={busy || !input.trim()} onClick={() => void answer(input)}>
+                    提交
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {error && <p role="alert" className="text-xs text-[#b91c1c]">{error}</p>}
+    </section>
+  );
 }

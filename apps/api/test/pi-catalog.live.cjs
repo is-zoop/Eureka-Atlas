@@ -1,4 +1,4 @@
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { PiCatalogService } = require("../dist/model-config/pi-catalog.service");
 (async () => {
   const { builtinModels } = await import("@earendil-works/pi-ai/providers/all");

@@ -52,7 +52,7 @@ export class McpController {
     }
     // Low-level SDK API deliberately preserves the project's shared TypeBox JSON Schemas.
     const server = new Server(
-      { name: "atlas-ask", version: PLUGIN_VERSION },
+      { name: "flarex-ask", version: PLUGIN_VERSION },
       {
         capabilities: { tools: {} },
         instructions:

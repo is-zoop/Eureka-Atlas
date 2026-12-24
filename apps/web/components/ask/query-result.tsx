@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { AskChartSpec, AskSavedQueryResult } from "@eureka-atlas/types";
+import type { AskChartSpec, AskSavedQueryResult } from "@flarex/types";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table } from "@/components/ui/table";
-import { formatResultCell, resultColumnLabel } from "@eureka-atlas/result-format";
+import { formatResultCell, resultColumnLabel } from "@flarex/result-format";
 import { QueryVisualization } from "./query-visualization";
 
 const numeric = (type: string) => /^(tinyint|smallint|int|integer|bigint|float|double|decimal|numeric|number|real)/i.test(type);
@@ -35,6 +35,9 @@ export function QueryResult({ saved, chart, status, error, queryError, onRefresh
       <summary>查看 SQL、口径与来源</summary>
       <div className="space-y-1 py-2 text-xs leading-5 text-slate-500">
         <p>来源：{source.business_name}（{source.physical_name}） · {[source.project, source.catalog, source.schema].filter(Boolean).join(" / ")}</p>
+        {saved.joined_tables?.map((table) => (
+          <p key={table.table_id}>关联表：{table.business_name}（{table.physical_name}）{table.snapshot_date ? ` · 快照 ${table.snapshot_date}` : ""}</p>
+        ))}
         <p>列口径：{columns.map((column) => `${column.name}（${column.type}${column.unit ? `，${column.unit}` : ""}）`).join("、")}</p>
         {"date_range" in definition && definition.date_range && <p>统计日期：{definition.date_range.start} ～ {definition.date_range.end}</p>}
         {execution.snapshot_date && <p>快照日期：{execution.snapshot_date}</p>}

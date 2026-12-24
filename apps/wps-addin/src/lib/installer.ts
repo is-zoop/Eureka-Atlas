@@ -17,7 +17,7 @@ export interface AddonManager {
 }
 
 export function addonConfig(pageUrl: string): AddonConfig {
-  return { name: "AtlasWpsProbe", addonType: "et", online: "true", version: "0.4.1", url: new URL("./", pageUrl).href };
+  return { name: "FlareXWpsProbe", addonType: "et", online: "true", version: "0.4.1", url: new URL("./", pageUrl).href };
 }
 
 async function sdkCall(action: (callback: Callback) => void): Promise<SdkResult> {
@@ -42,6 +42,6 @@ export async function manageAddon(manager: AddonManager, config: AddonConfig, ac
   if (action === "install") await sdkCall((callback) => manager.verifyStatus(config, callback));
   const result = await sdkCall((callback) => manager[action === "install" ? "enable" : "disable"](config, callback));
   if (result.response !== "OK" && result.response !== "") {
-    throw new Error("WPS 未确认配置成功，请重启 WPS 检查 Atlas 菜单，或重试当前操作。");
+    throw new Error("WPS 未确认配置成功，请重启 WPS 检查 FlareX 菜单，或重试当前操作。");
   }
 }

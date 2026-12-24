@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { AskProcessingStep, AskRun } from "@eureka-atlas/types";
+import type { AskProcessingStep, AskRun } from "@flarex/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { stepStatusLabel, type LogEntry, type StepLog } from "./step-log";
 

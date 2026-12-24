@@ -1,4 +1,4 @@
-import type { SemanticPackage } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { SemanticPackage } from "@flarex/types" with { "resolution-mode": "import" };
 import type { ExternalOperationId } from "../external-api/external-contract.service";
 import { searchSemanticPackages } from "../semantic/semantic-asset-search";
 
@@ -11,7 +11,7 @@ export const examplePackage: SemanticPackage = {
     { id: "example-day", column: "day", name: "日期", data_type: "STRING", normalized_type: "STRING", is_partition: true, type: "PARTITION", aggregation: null, unit: null, groupable: true, candidate_value_queryable: false, label_description: null, catalog: null },
     { id: "example-shop", column: "shop", name: "店铺", data_type: "STRING", normalized_type: "STRING", is_partition: false, type: "DIMENSION", aggregation: null, unit: null, groupable: true, candidate_value_queryable: true, label_description: null, catalog: { ...catalog, id: "example-dimension", name: "店铺", aliases: ["店名"] } },
     { id: "example-amount", column: "amount", name: "销售额", data_type: "DECIMAL", normalized_type: "DECIMAL", is_partition: false, type: "METRIC", aggregation: "SUM", unit: "元", groupable: false, candidate_value_queryable: false, label_description: null, catalog },
-  ], metrics: [], completeness: { status: "COMPLETE", issues: [] },
+  ], metrics: [], relationships: [], completeness: { status: "COMPLETE", issues: [] },
 };
 const task = { id: "example-query", status: "RUNNING", table_id: "example-table", submitted_at: "2026-10-01T00:00:00Z", started_at: "2026-10-01T00:00:00Z", completed_at: null, elapsed_ms: null, error: null, sql: "SELECT shop, SUM(amount) FROM example_project.sales GROUP BY shop", content_version: "example-version", snapshot_date: null, expires_at: "2026-10-02T00:00:00Z" };
 const dates = { start: "2026-10-01", end: "2026-10-15" };

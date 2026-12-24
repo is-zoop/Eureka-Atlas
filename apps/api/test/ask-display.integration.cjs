@@ -2,7 +2,7 @@
 require("dotenv").config({path:require("node:path").resolve(__dirname,"../../../.env")});
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { AskRunService } = require("../dist/ask/ask-run.service");
 const { AskEventService } = require("../dist/ask/ask-event.service");
 

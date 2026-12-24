@@ -1,14 +1,14 @@
 // Native Claude Code Mods module. No Node APIs, browser credential injection or model calls.
 export function claudeMenuModule(origin: string) {
   return "const ORIGIN = " + JSON.stringify(origin) + ";\n" + String.raw`
-const PREFIX = 'mcp__plugin_atlas-ask_atlas__';
+const PREFIX = 'mcp__plugin_flarex-ask_flarex__';
 const DATA_TOOLS = ['search_semantic_assets','get_semantic_package','get_dimension_values','query_data','get_query_status','get_query_result','cancel_query','get_query_session','open_selection_menu'];
-const ATLAS_TOOLS = ['mcp__plugin_atlas-ask_atlas__create_query_session','mcp__plugin_atlas-ask_atlas__get_query_session','mcp__plugin_atlas-ask_atlas__open_selection_menu','mcp__plugin_atlas-ask_atlas__search_semantic_assets','mcp__plugin_atlas-ask_atlas__get_semantic_package','mcp__plugin_atlas-ask_atlas__get_dimension_values','mcp__plugin_atlas-ask_atlas__query_data','mcp__plugin_atlas-ask_atlas__get_query_status','mcp__plugin_atlas-ask_atlas__get_query_result','mcp__plugin_atlas-ask_atlas__cancel_query'];
+const FLAREX_TOOLS = ['mcp__plugin_flarex-ask_flarex__create_query_session','mcp__plugin_flarex-ask_flarex__get_query_session','mcp__plugin_flarex-ask_flarex__open_selection_menu','mcp__plugin_flarex-ask_flarex__search_semantic_assets','mcp__plugin_flarex-ask_flarex__get_semantic_package','mcp__plugin_flarex-ask_flarex__get_dimension_values','mcp__plugin_flarex-ask_flarex__query_data','mcp__plugin_flarex-ask_flarex__get_query_status','mcp__plugin_flarex-ask_flarex__get_query_result','mcp__plugin_flarex-ask_flarex__cancel_query'];
 const contexts = new Map();
 async function fingerprint(value) { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))).map(n=>n.toString(16).padStart(2,'0')).join(''); }
 async function identity($) {
-  const key = await $.env.get('ATLAS_PERSONAL_CREDENTIAL');
-  if(typeof key !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(key)) throw new Error('请在本机配置 ATLAS_PERSONAL_CREDENTIAL，然后重新连接插件；不要把凭证发给 AI。');
+  const key = await $.env.get('FLAREX_PERSONAL_CREDENTIAL');
+  if(typeof key !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(key)) throw new Error('请在本机配置 FLAREX_PERSONAL_CREDENTIAL，然后重新连接插件；不要把凭证发给 AI。');
   return {key,digest:await fingerprint(key)};
 }
 async function request($, path, method, body) {
@@ -42,25 +42,25 @@ async function save($,ctx) {
   finally{ctx.busy=false;await redraw($);}
 }
 export function register(on) {
-  on('session.start',async($,e,next)=>{await $.command.register({name:'atlas_menu',description:'打开当前对话的 Atlas数据目录',immediate:true});return next(e);});
-  on('command.run',{command:'atlas_menu'},async($)=>{
+  on('session.start',async($,e,next)=>{await $.command.register({name:'flarex_menu',description:'打开当前对话的 FlareX数据目录',immediate:true});return next(e);});
+  on('command.run',{command:'flarex_menu'},async($)=>{
     try{await context($,true);}catch{const id=await $.session.id();contexts.set(id,{data:null,error:'无法读取选数范围。请确认本机个人凭证配置有效，并稍后重试。',selected:[],search:'',busy:false,confirm:false});}
-    await $.ui.open({id:'atlas-menu',title:'Atlas数据目录',focus:true,closeOnEscape:true});return {};
+    await $.ui.open({id:'flarex-menu',title:'FlareX数据目录',focus:true,closeOnEscape:true});return {};
   });
-  on('tool.call',{tool:ATLAS_TOOLS},async($,e,next)=>{
+  on('tool.call',{tool:FLAREX_TOOLS},async($,e,next)=>{
     if(typeof e.tool!=='string'||!e.tool.startsWith(PREFIX))return next(e);
     const name=e.tool.slice(PREFIX.length);
     if(name!=='create_query_session'&&!DATA_TOOLS.includes(name))return next(e);
-    let ctx;try{ctx=await context($,false);}catch{return {deny:'Atlas 当前凭证或选数服务不可用，请用户在本机确认，不能新建全范围绕过。'};}
+    let ctx;try{ctx=await context($,false);}catch{return {deny:'FlareX 当前凭证或选数服务不可用，请用户在本机确认，不能新建全范围绕过。'};}
     if(name==='create_query_session')return {result:JSON.stringify({data:publicScope(ctx.data)})};
-    if(e.session_id!==ctx.data.session.session_id)return {deny:'只能使用本对话的 Atlas session_id '+ctx.data.session.session_id+'；请读取当前范围，不能切换其他对话。'};
-    if(name==='open_selection_menu'){const placed=await $.ui.open({id:'atlas-menu',title:'Atlas数据目录',focus:true,closeOnEscape:true});if(!placed.isPlaced)return {deny:'当前宿主尚未放置原生选数面板，请直接运行 /atlas_menu，不会用网页冒充侧栏。'};return {result:JSON.stringify({data:{session_id:ctx.data.session.session_id,native_pane_opened:true}})};}
+    if(e.session_id!==ctx.data.session.session_id)return {deny:'只能使用本对话的 FlareX session_id '+ctx.data.session.session_id+'；请读取当前范围，不能切换其他对话。'};
+    if(name==='open_selection_menu'){const placed=await $.ui.open({id:'flarex-menu',title:'FlareX数据目录',focus:true,closeOnEscape:true});if(!placed.isPlaced)return {deny:'当前宿主尚未放置原生选数面板，请直接运行 /flarex_menu，不会用网页冒充侧栏。'};return {result:JSON.stringify({data:{session_id:ctx.data.session.session_id,native_pane_opened:true}})};}
     return next(e);
-  }).catch(async()=>({deny:'Atlas 对话隔离校验失败，已阻止调用。不要新建全范围绕过；如请求已提交，请读取原任务状态或以原幂等标识确认。'}));
+  }).catch(async()=>({deny:'FlareX 对话隔离校验失败，已阻止调用。不要新建全范围绕过；如请求已提交，请读取原任务状态或以原幂等标识确认。'}));
   on('ui.render',{component:'Pane'},async($,e,next)=>{
-    if(e.requestId!=='atlas-menu')return next(e);
+    if(e.requestId!=='flarex-menu')return next(e);
     const {Box,Text,Button,Input}=$.ui.resolve(e),id=await $.session.id();
-    const ctx=contexts.get(id)||{data:null,error:'请运行 /atlas_menu 读取当前对话。',selected:[],search:'',busy:false,confirm:false};
+    const ctx=contexts.get(id)||{data:null,error:'请运行 /flarex_menu 读取当前对话。',selected:[],search:'',busy:false,confirm:false};
     const reload=async()=>{if(ctx.busy)return;ctx.busy=true;await redraw($);try{const updated=await context($,true);updated.busy=false;updated.message='已读取当前范围。';}catch{const current=contexts.get(id)||ctx;current.busy=false;current.error='读取失败，请确认客户端个人凭证或网络后重试。';}await redraw($);};
     const children=[Text({children:['本面板使用客户端的个人凭证，不进行网页登录。']}),Button({key:'reload',label:'重新读取',onPress:reload})];
     if(ctx.error)children.push(Text({children:[ctx.error]}));

@@ -403,6 +403,54 @@ test("result pagination is server-side, URL recovery and cleanup never cancel ta
  assert.ok(!fs.existsSync(path.join(__dirname,"../app/query/debug/page.tsx")));
 });
 
+test("query validation runs only on clicking 查询 and displays FloatingAlert instead of inline errors",async()=>{
+ const posts=[];
+ const api=async(url,options)=>{if(url==="/semantic/queryable-tables")return {items:[],groups:[]};if(url==="/packages/A")return fixture("A");if(url==="/data-queries")posts.push(options);return {};};
+ const view=mount("data-query-workbench.tsx","DataQueryWorkbench",{},api);
+ try{
+  view.render();await flush();view.render();
+  view.node(node=>node.type==="DatasetSelector").props.onChange("A");await flush();let tree=view.render();
+  assert.equal(view.button("查询").props.disabled,false);
+  assert.equal(view.node(node=>node.type==="FloatingAlert"),undefined);
+  assert.doesNotMatch(text(tree),/请至少选择一个输出字段/);
+  view.button("查询").props.onClick();await flush();tree=view.render();
+  let alert=view.node(node=>node.type==="FloatingAlert");
+  assert.ok(alert);assert.equal(alert.props.type,"error");assert.equal(text(alert),"请至少选择一个输出字段");
+  assert.equal(posts.length,0);
+  view.node(node=>node.type==="Checkbox"&&node.props["aria-label"]==="销售额").props.onCheckedChange();view.render();
+  view.node(node=>node.type==="QueryFilters").props.onChange([...model.exports.defaultFilters(fixture("A")),{field_id:"shop",operator:"EQ",values:[]}]);tree=view.render();
+  assert.doesNotMatch(text(tree),/请补全「店铺」的筛选值/);
+  view.button("查询").props.onClick();await flush();tree=view.render();
+  alert=view.node(node=>node.type==="FloatingAlert");
+  assert.ok(alert);assert.equal(alert.props.type,"error");assert.equal(text(alert),"请补全「店铺」的筛选值");
+  assert.equal(posts.length,0);
+ }finally{view.unmount();}
+});
+
+test("output column chips support drag-and-drop reordering and submit fields in the new order",async()=>{
+ const submitted=[];
+ const api=async(url,options)=>{if(url==="/semantic/queryable-tables")return {items:[],groups:[]};if(url==="/packages/A")return fixture("A");if(url==="/data-queries"){submitted.push(JSON.parse(options.body));return {id:"task",table_id:"A",status:"CANCELLED",expires_at:new Date(Date.now()+86400000).toISOString(),request:JSON.parse(options.body),row_count:0,resolved_dates:[],content_version:"v1"};}return {};};
+ const view=mount("data-query-workbench.tsx","DataQueryWorkbench",{},api);
+ try{
+  view.render();await flush();view.render();
+  view.node(node=>node.type==="DatasetSelector").props.onChange("A");await flush();view.render();
+  view.node(node=>node.type==="Checkbox"&&node.props["aria-label"]==="销售额").props.onCheckedChange();view.render();
+  view.node(node=>node.type==="Checkbox"&&node.props["aria-label"]==="店铺").props.onCheckedChange();view.render();
+  view.node(node=>node.type==="Checkbox"&&node.props["aria-label"]==="标签").props.onCheckedChange();
+  let tree=view.render();
+  const chips=()=>nodes(tree).filter(node=>node.type==="span"&&node.props?.draggable===true);
+  assert.deepEqual(chips().map(text),["销售额","店铺","标签"]);
+  const dragData={};
+  const dt={effectAllowed:"",dropEffect:"",setData:(k,v)=>{dragData[k]=v;},getData:k=>dragData[k]||""};
+  chips()[2].props.onDragStart({dataTransfer:dt});view.render();
+  chips()[0].props.onDragOver({preventDefault(){},dataTransfer:dt});view.render();
+  chips()[0].props.onDrop({preventDefault(){},dataTransfer:dt});tree=view.render();
+  assert.deepEqual(chips().map(text),["标签","销售额","店铺"]);
+  view.button("查询").props.onClick();await flush();
+  assert.deepEqual(submitted[0].field_ids,["label","gmv","shop"]);
+ }finally{view.unmount();}
+});
+
 test("login keeps data-query task URLs and rejects external return locations",()=>{
  const mod={exports:{}};const source=fs.readFileSync(path.join(__dirname,"../lib/login-location.ts"),"utf8");new Function("module","exports",transpile(source))(mod,mod.exports);
  const login=mod.exports.loginLocation({pathname:"/query/data",search:"?queryId=my-task"});

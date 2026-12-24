@@ -1,10 +1,11 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ChevronDown, Plus, Save, Sparkles, Upload } from "lucide-react";
-import { FloatingAlert } from "@/components/ui/alert";
+import { ArrowLeft, ChevronDown, CircleAlert, Plus, RotateCcw, Save, Sparkles, Upload } from "lucide-react";
+import type { TableRelationship } from "@flarex/types";
+import { Alert, AlertAction, AlertDescription, AlertTitle, FloatingAlert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -41,15 +42,17 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { CalculatedMetrics, type AiMetricSuggestion, type MetricDraft } from "@/components/governance/calculated-metrics";
+import { CalculatedMetrics, type AiMetricSuggestion, type MetricDraft, type MetricFormulaIssue } from "@/components/governance/calculated-metrics";
 
 import { AiGenerationDialog, type AiGeneration } from "@/components/governance/ai-generation-dialog";
+import { TableRelationships } from "@/components/governance/table-relationships";
 import { api } from "@/lib/api";
 
 type Field = {
   id: string;
   name: string;
   dataType: string;
+  normalizedType: string;
   comment?: string | null;
   ordinal: number;
   isPartition: boolean;
@@ -74,6 +77,7 @@ type TableDraft = {
   permissionColumnId: string | null;
   permissionRelation: string | null;
   queryConfig: QueryConfig;
+  relationships: TableRelationship[];
 };
 type ColumnDraft = {
   metaColumnId: string;
@@ -92,15 +96,16 @@ type Workspace = {
   allColumns: Field[];
   selectedColumns: string[];
   draft: { table: TableDraft; columns: ColumnDraft[]; metrics: MetricDraft[] };
+  metricIssues: MetricFormulaIssue[];
   ai: null | {
-    table: TableDraft;
+    table: Omit<TableDraft, "relationships">;
     columns: Array<
       Omit<ColumnDraft, "labelDescription"> & { labelDescription: string | null; columnName: string; confidence: number; reason: string }
     >;
     metrics: AiMetricSuggestion[];
   };
   published: {
-    table: { publishedAt: string; dataDomain?: string | null; permissionColumnId?: string | null; permissionRelation?: string | null } | null;
+    table: { publishedAt: string; dataDomain?: string | null; permissionColumnId?: string | null; permissionRelation?: string | null; relationships: TableRelationship[] } | null;
     columns: number;
   };
 };
@@ -192,11 +197,13 @@ function WorkspaceContent() {
   const router = useRouter();
   const search = useSearchParams();
   const initialTask = search.get("task") ?? "";
+  const editRelationship = search.get("editRelationship");
   const requestedReturnTo = search.get("returnTo") ?? "";
   const returnHref = requestedReturnTo.startsWith("/assets/tables")
     ? requestedReturnTo
     : "/assets/tables";
   const [taskId, setTaskId] = useState(initialTask);
+  const [loadedTableId, setLoadedTableId] = useState("");
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [allColumns, setAllColumns] = useState<Field[]>([]);
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
@@ -210,15 +217,17 @@ function WorkspaceContent() {
   const [collapsedGroups, setCollapsedGroups] = useState<
     Set<ColumnDraft["semanticType"]>
   >(new Set());
-  const [working, setWorking] = useState<"save" | "publish" | "">(
+  const [working, setWorking] = useState<"schema" | "save" | "publish" | "">(
     "",
   );
+  const schemaRequest = useRef<AbortController | null>(null);
   const [generationOpen, setGenerationOpen] = useState(false);
   const [activeGeneration, setActiveGeneration] = useState<AiGeneration | null>(null);
   const [showAiSuggestions, setShowAiSuggestions] = useState(false);
   const [permissionRelationOpen, setPermissionRelationOpen] = useState(false);
   const [editingMetricId, setEditingMetricId] = useState<string | null>(null);
-  const [activeSemanticTab, setActiveSemanticTab] = useState("table");
+  const [selectedSemanticTab, setSelectedSemanticTab] = useState("table");
+  const activeSemanticTab = editRelationship ? "relationships" : selectedSemanticTab;
   const [metricAddSignal, setMetricAddSignal] = useState(0);
   const [governanceOptions, setGovernanceOptions] = useState<GovernanceOptions>({ dataDomains: [], permissionRelations: [] });
   const [formulaInsertion, setFormulaInsertion] = useState<{
@@ -232,6 +241,13 @@ function WorkspaceContent() {
     setSelectedColumns(result.selectedColumns);
     setDraft(result.draft);
   };
+  function selectSemanticTab(tab: string) {
+    setSelectedSemanticTab(tab);
+    if (!editRelationship) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("editRelationship");
+    window.history.replaceState(null, "", url);
+  }
   useEffect(() => {
     void api<GovernanceOptionRecords>("/settings/governance-options")
       .then((options) => setGovernanceOptions({
@@ -246,9 +262,10 @@ function WorkspaceContent() {
     void api<Workspace | null>(`/governance/workspaces/by-table/${tableId}${initialTask ? `?task=${encodeURIComponent(initialTask)}` : ""}`)
       .then(async (result) => {
         if (cancelled) return;
-        if (result) { setShowAiSuggestions(false); apply(result); return; }
+        if (result) { setLoadedTableId(tableId); setShowAiSuggestions(false); apply(result); return; }
         const [detail, columns] = await Promise.all([api<Detail>(`/metadata/tables/${tableId}`), api<Field[]>(`/metadata/tables/${tableId}/columns`)]);
         if (cancelled) return;
+        setLoadedTableId(tableId);
         setAllColumns(columns);
         setDraft({
           table: {
@@ -259,6 +276,7 @@ function WorkspaceContent() {
             permissionColumnId: null,
             permissionRelation: null,
             queryConfig: defaultQueryConfig(),
+            relationships: [],
           },
           columns: [],
           metrics: [],
@@ -267,6 +285,7 @@ function WorkspaceContent() {
       .catch((cause: Error) => !cancelled && setError(cause.message));
     return () => {
       cancelled = true;
+      schemaRequest.current?.abort();
     };
   }, [initialTask, tableId]);
   useEffect(() => {
@@ -310,7 +329,7 @@ function WorkspaceContent() {
       })),
     [allColumns, columnById, selectedColumns],
   );
-  const updateTable = (key: Exclude<keyof TableDraft, "queryConfig">, next: string | null) =>
+  const updateTable = (key: Exclude<keyof TableDraft, "queryConfig" | "relationships">, next: string | null) =>
     setDraft((current) =>
       current
         ? { ...current, table: { ...current.table, [key]: next } }
@@ -425,6 +444,51 @@ function WorkspaceContent() {
       field: field.name,
     }));
   };
+  const refreshSchema = async () => {
+    if (loadedTableId !== tableId || working || schemaRequest.current) return;
+    const request = new AbortController();
+    schemaRequest.current = request;
+    setWorking("schema");
+    setError("");
+    setNotice("");
+    try {
+      const { columns } = await api<{ columns: Field[] }>(`/metadata/tables/${tableId}/refresh-schema`, {
+        method: "POST",
+        signal: request.signal,
+      });
+      if (request.signal.aborted) return;
+      const fieldIds = new Set(columns.map((column) => column.id));
+      const fieldNames = new Set(columns.map((column) => column.name));
+      const hasPartitions = columns.some((column) => column.isPartition);
+      setAllColumns(columns);
+      setSelectedColumns((current) => current.filter((id) => fieldIds.has(id)));
+      setDraft((current) => {
+        if (!current) return current;
+        const { permissionColumnId, queryConfig } = current.table;
+        const removePermission = permissionColumnId && !fieldIds.has(permissionColumnId);
+        const dateField = queryConfig.default_stat_date.field_id;
+        return {
+          ...current,
+          table: {
+            ...current.table,
+            grain: current.table.grain.split(",").map((name) => name.trim()).filter((name) => fieldNames.has(name)).join(", "),
+            ...(removePermission ? { permissionColumnId: null, permissionRelation: null } : {}),
+            queryConfig: {
+              ...(dateField && !fieldIds.has(dateField) ? clearQueryConfigField(queryConfig, dateField) : queryConfig),
+              storage: hasPartitions ? queryConfig.storage : null,
+            },
+          },
+          columns: current.columns.filter((column) => fieldIds.has(column.metaColumnId)),
+        };
+      });
+      setNotice(`Schema 已更新，共 ${columns.length} 个字段`);
+    } catch (cause) {
+      if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "无法更新 Schema，请重试。");
+    } finally {
+      schemaRequest.current = null;
+      setWorking("");
+    }
+  };
   const saveWorkspace = async () => {
     if (!draft) return null;
     if (!selectedColumns.length) throw new Error("请先从左侧选择至少一个字段");
@@ -474,7 +538,7 @@ function WorkspaceContent() {
       setWorking("");
     }
   };
-  const adoptTable = (key: keyof Omit<TableDraft, "permissionColumnId" | "permissionRelation" | "queryConfig">) => {
+  const adoptTable = (key: "dataDomain" | "businessName" | "description" | "grain") => {
     const ai = workspace?.ai?.table;
     if (ai && ai[key] !== null && ai[key] !== "") updateTable(key, ai[key]);
   };
@@ -526,25 +590,35 @@ function WorkspaceContent() {
     } : current);
   };
   const adoptMetricSuggestion = (suggestion: AiMetricSuggestion) => setDraft((current) => !current || current.metrics.some((metric) => metric.name === suggestion.name) ? current : { ...current, metrics: [...current.metrics, { id: `ai-${suggestion.id}`, name: suggestion.name, formula: suggestion.formula, unit: suggestion.unit }] });
+  const metricIssues = (workspace?.metricIssues ?? []).filter((issue) => draft?.metrics.some((metric) => metric.id === issue.metricId && metric.formula === issue.formula));
   if (error && !draft)
     return (
-      <main>
-        <FloatingAlert type="error">{error}</FloatingAlert>
+      <main className="p-6">
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertTitle>无法加载治理工作台</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="sm" onClick={() => window.location.reload()}>重试</Button>
+            <Button variant="outline" size="sm" asChild><Link href={returnHref}>返回数据资产</Link></Button>
+          </AlertAction>
+        </Alert>
       </main>
     );
   return (
-    <main className="flex h-[calc(100vh-104px)] min-h-0 min-w-0 flex-col overflow-hidden">
+    <main className="flex h-[calc(100dvh-32px)] min-h-0 min-w-0 flex-col overflow-hidden">
       <Menubar className="mb-4 min-h-0 rounded-none border-0 bg-transparent px-0 py-0 shadow-none">
         <Button asChild size="sm" variant="outline"><Link href={returnHref}><ArrowLeft className="mr-1.5 h-4 w-4" />返回</Link></Button>
         <div className="flex flex-wrap gap-2">
             <Button
+              type="button"
               size="sm"
               variant="outline"
-              disabled={Boolean(working)}
-              onClick={() => void perform("save")}
+              disabled={Boolean(working) || loadedTableId !== tableId}
+              onClick={refreshSchema}
             >
-              <Save className="mr-1.5 h-4 w-4" />
-              {working === "save" ? "保存中…" : "保存草稿"}
+              <RotateCcw className={`mr-1.5 h-4 w-4 ${working === "schema" ? "animate-spin" : ""}`} />
+              {working === "schema" ? "更新 Schema 中…" : "更新 Schema"}
             </Button>
             <Button
               size="sm"
@@ -554,6 +628,15 @@ function WorkspaceContent() {
             >
               <Sparkles className="mr-1.5 h-4 w-4" />
               生成 AI 建议
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={Boolean(working)}
+              onClick={() => void perform("save")}
+            >
+              <Save className="mr-1.5 h-4 w-4" />
+              {working === "save" ? "保存中…" : "保存草稿"}
             </Button>
             <Button
               size="sm"
@@ -570,6 +653,14 @@ function WorkspaceContent() {
       )}
       {notice && (
         <FloatingAlert type="success">{notice}</FloatingAlert>
+      )}
+      {metricIssues.length > 0 && (
+        <Alert variant="destructive" className="shrink-0">
+          <CircleAlert />
+          <AlertTitle>有 {metricIssues.length} 个计算指标的公式需要修正</AlertTitle>
+          <AlertDescription>草稿已正常加载，原公式保留；请在“计算指标”中编辑修正后再保存或发布。</AlertDescription>
+          <AlertAction><Button size="sm" variant="outline" onClick={() => selectSemanticTab("metrics")}>查看问题指标</Button></AlertAction>
+        </Alert>
       )}
       <AiGenerationDialog
         key={activeGeneration?.id ?? "new"}
@@ -674,16 +765,17 @@ function WorkspaceContent() {
         <Card className="min-h-0 min-w-0 overflow-hidden rounded-lg">
           <CardContent className="flex h-full min-h-0 min-w-0 flex-col p-4">
           {draft && (
-            <Tabs value={activeSemanticTab} onValueChange={setActiveSemanticTab} className="flex h-full min-h-0 min-w-0 flex-col">
-              <div className="flex items-center justify-between gap-3">
-                <TabsList>
+            <Tabs value={activeSemanticTab} onValueChange={selectSemanticTab} className="flex h-full min-h-0 min-w-0 flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <TabsList className="max-w-full overflow-x-auto">
                   <TabsTrigger value="table">表语义</TabsTrigger>
                   <TabsTrigger value="columns">字段语义（{selectedColumns.length}）</TabsTrigger>
                   <TabsTrigger value="metrics">计算指标（{draft.metrics.length}）</TabsTrigger>
+                  <TabsTrigger value="relationships">表关联</TabsTrigger>
                 </TabsList>
                 <div className="flex shrink-0 gap-2">
                   {activeSemanticTab === "metrics" && <Button size="sm" variant="outline" className="bg-white text-slate-900 hover:bg-slate-50" onClick={() => setMetricAddSignal((current) => current + 1)}><Plus className="mr-1 h-3.5 w-3.5" />新增指标</Button>}
-                  {workspace?.ai && <><Button size="sm" variant="outline" onClick={() => setShowAiSuggestions((current) => !current)}>{showAiSuggestions ? "隐藏 AI 建议" : "显示 AI 建议"}</Button><Button size="sm" onClick={adoptAllAi}>全部采用</Button></>}
+                  {workspace?.ai && activeSemanticTab !== "relationships" && <><Button size="sm" variant="outline" onClick={() => setShowAiSuggestions((current) => !current)}>{showAiSuggestions ? "隐藏 AI 建议" : "显示 AI 建议"}</Button><Button size="sm" onClick={adoptAllAi}>全部采用</Button></>}
                 </div>
               </div>
               <TabsContent
@@ -922,6 +1014,7 @@ function WorkspaceContent() {
                   tableId={tableId}
                   selectedColumns={selectedColumns}
                   metrics={draft.metrics}
+                  issues={metricIssues}
                   fields={formulaFields}
                   insertion={formulaInsertion}
                   addSignal={metricAddSignal}
@@ -938,6 +1031,26 @@ function WorkspaceContent() {
                   }}
                 />
               </TabsContent>
+              <TabsContent value="relationships" className="min-h-0 flex-1 overflow-hidden">
+                {loadedTableId === tableId && (
+                  <TableRelationships
+                    key={tableId}
+                    tableId={tableId}
+                    businessName={draft.table.businessName}
+                    columns={allColumns}
+                    relationships={draft.table.relationships}
+                    linkedRelationship={editRelationship ? {
+                      targetId: editRelationship,
+                      published: workspace?.published.table?.relationships.find((entry) => entry.targetTableId === editRelationship),
+                      dismiss: () => selectSemanticTab("relationships"),
+                    } : null}
+                    disabled={Boolean(working)}
+                    onChange={(relationships) => setDraft((current) => current
+                      ? { ...current, table: { ...current.table, relationships } }
+                      : current)}
+                  />
+                )}
+              </TabsContent>
             </Tabs>
           )}
           </CardContent>
@@ -945,7 +1058,7 @@ function WorkspaceContent() {
       </div>
       {draft && (
         <Dialog
-          open={permissionRelationOpen}
+          open={permissionRelationOpen && Boolean(draft.table.permissionColumnId)}
           onOpenChange={setPermissionRelationOpen}
         >
           <DialogContent showCloseButton={false} className="max-w-sm rounded-lg p-5">

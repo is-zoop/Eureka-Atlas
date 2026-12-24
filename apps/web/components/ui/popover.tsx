@@ -12,7 +12,16 @@ const PopoverContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
 >(({ className, align = "start", sideOffset = 4, ...props }, ref) => (
   <PopoverPrimitive.Portal>
-    <PopoverPrimitive.Content ref={ref} align={align} sideOffset={sideOffset} className={cn("z-50 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none", className)} {...props} />
+    <PopoverPrimitive.Content
+      ref={ref}
+      align={align}
+      sideOffset={sideOffset}
+      className={cn(
+        "z-50 rounded-[8px] border border-[var(--ea-border-default)] bg-white p-1 text-[var(--ea-ink-primary)] shadow-[var(--ea-shadow-float)] outline-none",
+        className,
+      )}
+      {...props}
+    />
   </PopoverPrimitive.Portal>
 ));
 PopoverContent.displayName = PopoverPrimitive.Content.displayName;

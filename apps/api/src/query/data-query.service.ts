@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
-import { Prisma, QueryExecutionKind, prisma } from "@eureka-atlas/database";
-import type { DataDimensionValuesRequest, DataQueryExecution, DataQueryRequest, DataQueryResultPage, QueryResultColumn, QueryResult } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import { Prisma, QueryExecutionKind, prisma } from "@flarex/database";
+import type { DataDimensionValuesRequest, DataQueryExecution, DataQueryRequest, DataQueryResultPage, QueryResultColumn, QueryResult } from "@flarex/types" with { "resolution-mode": "import" };
 import { requireMemberNo } from "../auth/member-no";
 import { DatasourceService } from "../datasource/datasource.service";
 import { PackageService } from "../package/package.service";

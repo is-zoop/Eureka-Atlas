@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { DataQueryFilter, QueryExecution } from "@eureka-atlas/types";
+import type { DataQueryFilter, QueryExecution } from "@flarex/types";
 import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,7 @@ export function CandidateValues({tableId,fieldId,filters,values,onChange}:{table
       <div className="shadcn-scrollbar mt-2 max-h-60 overflow-y-auto">{state.values.map(value=>{
         const selected=values.includes(value);
         const disabled=!selected && values.length>=100;
-        return <label key={value} className={`flex min-h-8 items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-slate-700 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-slate-100"}`}>
+        return <label key={value} className={`flex min-h-8 items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm text-[var(--ea-ink-secondary)] ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-[var(--ea-bg-hover)]"}`}>
           <Checkbox aria-label={`选择候选值 ${value || "（空字符串）"}`} checked={selected} disabled={disabled} onCheckedChange={checked=>onChange(checked ? [...values,value] : values.filter(item=>item!==value))} />
           <span className="min-w-0 truncate" title={value || "（空字符串）"}>{value || "（空字符串）"}</span>
         </label>;

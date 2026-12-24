@@ -11,7 +11,7 @@ test("auth gate remounts by member and role and hides workspaces during revalida
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const mod = { exports: {} };
   const localRequire = name => {
-    if (name === "@eureka-atlas/types") return require(name);
+    if (name === "@flarex/types") return require(name);
     if (name === "react") return { useEffect() {} };
     if (name === "react/jsx-runtime") return require(name);
     if (name === "next/navigation") return { usePathname: () => "/query/ask", useRouter: () => ({ replace() {} }) };

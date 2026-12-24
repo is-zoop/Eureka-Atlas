@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, HttpException, Injectable, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
-import type { AuthRole, AuthUser, PersonalCredentialSecret } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { AuthRole, AuthUser, PersonalCredentialSecret } from "@flarex/types" with { "resolution-mode": "import" };
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ServiceUnavailableException("Haze 登录服务响应异常，请稍后重试。");
@@ -25,7 +25,7 @@ export class HazeAuthService {
     if (response.status === 401) throw new UnauthorizedException(login ? "手机号或密码错误，请重试。" : "登录已失效，请重新登录。");
     if (response.status === 403) {
       if (login) throw new ForbiddenException("账号已停用，请联系管理员。");
-      if (path === "me" || payload.code === 4031) throw new UnauthorizedException("登录已失效，请重新登录。");
+      if (path === "me" || path === "refresh" || payload.code === 4031) throw new UnauthorizedException("登录已失效，请重新登录。");
       throw new ForbiddenException("Haze 拒绝了此操作，请检查账号权限。");
     }
     if (!response.ok || payload.code !== 0) throw new ServiceUnavailableException("Haze 登录服务响应异常，请稍后重试。");
@@ -33,7 +33,7 @@ export class HazeAuthService {
   }
 
   private async user(value: unknown): Promise<AuthUser> {
-    const { isAuthRole } = await import("@eureka-atlas/types");
+    const { isAuthRole } = await import("@flarex/types");
     const user = object(value);
     for (const key of ["member_no", "name", "phone", "department", "status", "role_name"]) {
       if (typeof user[key] !== "string") throw new ServiceUnavailableException("Haze 用户资料响应异常，请稍后重试。");
@@ -51,12 +51,21 @@ export class HazeAuthService {
     };
   }
 
-  async login(phone: string, password: string) {
-    const data = object(await this.request("login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone, password }) }, true));
+  private async parseTokenSession(data: Record<string, unknown>) {
     if (typeof data.access_token !== "string" || !data.access_token || !Number.isSafeInteger(data.expires_in) || Number(data.expires_in) <= 0 || !Number.isFinite(new Date(Date.now() + Number(data.expires_in) * 1000).getTime())) {
       throw new ServiceUnavailableException("Haze 登录服务响应异常，请稍后重试。");
     }
     return { token: data.access_token, expiresIn: Number(data.expires_in), user: await this.user(data.user) };
+  }
+
+  async login(phone: string, password: string) {
+    const data = object(await this.request("login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone, password }) }, true));
+    return this.parseTokenSession(data);
+  }
+
+  async refresh(token: string) {
+    const data = object(await this.request("refresh", { method: "POST", headers: { Authorization: `Bearer ${token}` } }));
+    return this.parseTokenSession(data);
   }
 
   async me(token: string): Promise<AuthUser> {

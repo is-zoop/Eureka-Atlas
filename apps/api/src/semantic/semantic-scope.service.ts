@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import type { SemanticPackage, SemanticSearchRequest } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { SemanticPackage, SemanticSearchRequest } from "@flarex/types" with { "resolution-mode": "import" };
 import { PackageService } from "../package/package.service";
 import { SelectableSemanticTablesService } from "./selectable-semantic-tables.service";
 import { searchSemanticPackages } from "./semantic-asset-search";

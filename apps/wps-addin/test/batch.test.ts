@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { DataQueryExecution, DataQueryResultPage } from '@eureka-atlas/types';
+import type { DataQueryExecution, DataQueryResultPage } from '@flarex/types';
 import { ApiError, type Api } from '../src/lib/api.ts';
 import { requestUpdateAll, consumeUpdateAll, setOverwrite, overwriteEnabled } from '../src/lib/ribbon-state.ts';
 import { beginImport, appendPage, captureTarget, finishImport, loadedQueries, type Application, type Worksheet, type Workbook, type Range } from '../src/lib/workbook.ts';
@@ -47,16 +47,16 @@ test('native checkbox callbacks share explicit string state with pane and suppre
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { Application: f.app, alert: (text: string) => alerts.push(text), location: { href: 'http://127.0.0.1:3891/' } } });
   try {
     await import('../src/ribbon.ts');
-    assert.equal(window.AtlasGetOverwrite(), false);
+    assert.equal(window.FlareXGetOverwrite(), false);
     // Native WPS passes pressed before control, unlike the Office signature.
-    assert.equal(Reflect.apply(window.AtlasSetOverwrite, window, [true, { Id: 'AtlasOverwrite' }]), true);
-    assert.equal(f.app.PluginStorage!.getItem('atlas:overwrite'), 'true');
-    assert.equal(window.AtlasGetOverwrite(), true);
+    assert.equal(Reflect.apply(window.FlareXSetOverwrite, window, [true, { Id: 'FlareXOverwrite' }]), true);
+    assert.equal(f.app.PluginStorage!.getItem('flarex:overwrite'), 'true');
+    assert.equal(window.FlareXGetOverwrite(), true);
     const paneApp = { ...f.app }; let prompts = 0;
     const report = await refreshAll(paneApp, f.request, 'A', new AbortController().signal, { overwrite: () => overwriteEnabled(paneApp), confirm: async () => { prompts++; return true; }, onTask() {}, onProgress() {}, onSuccess() {} });
     assert.equal(prompts, 0); assert.equal(report[0].success, true);
-    Reflect.apply(window.AtlasSetOverwrite, window, [false, { Id: 'AtlasOverwrite' }]);
-    assert.equal(f.app.PluginStorage!.getItem('atlas:overwrite'), 'false'); assert.equal(window.AtlasGetOverwrite(), false);
+    Reflect.apply(window.FlareXSetOverwrite, window, [false, { Id: 'FlareXOverwrite' }]);
+    assert.equal(f.app.PluginStorage!.getItem('flarex:overwrite'), 'false'); assert.equal(window.FlareXGetOverwrite(), false);
     await refreshAll(paneApp, f.request, 'A', new AbortController().signal, { overwrite: () => overwriteEnabled(paneApp), confirm: async () => { prompts++; return true; }, onTask() {}, onProgress() {}, onSuccess() {} });
     assert.equal(prompts, 1); assert.deepEqual(alerts, []);
   } finally { if (previous) Object.defineProperty(globalThis, 'window', previous); else Reflect.deleteProperty(globalThis, 'window'); }

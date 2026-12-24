@@ -11,12 +11,12 @@ export function Progress({
   return (
     <div
       className={cn(
-        "h-1.5 w-full overflow-hidden rounded-full bg-slate-100",
+        "h-1.5 w-full overflow-hidden rounded-full bg-[var(--ea-bg-muted)]",
         className,
       )}
     >
       <div
-        className="h-full rounded-full bg-slate-900 transition-[width] duration-300"
+        className="h-full rounded-full bg-[var(--ea-primary)] transition-[width] duration-300"
         style={{ width: `${safeValue}%` }}
       />
     </div>

@@ -1,3 +1,5 @@
+export const AI_METRIC_FORMULA_POLICY = "formula 必须是可直接用于 MaxCompute 的纯 SQL 表达式，禁止出现反引号（U+0060）作为字段或公式的包裹，禁止 Markdown 行内代码标记和代码围栏；不要给整个公式、单个字段或除法表达式加反引号。直接使用当前已选物理字段名，字符串常量使用单引号；文档和历史公式中的代码排版标记不能复制进 formula，但不得改变计算口径，字符串常量内的字符必须原样保留。服务端会先清理反引号包裹和 Markdown 标记，再校验公式；能够通过校验的计算指标应正常保留，不因格式问题直接丢弃。正确格式示例：SUM(pay_amt) / NULLIF(SUM(pay_count), 0)（仅为语法示例，须替换为当前已选字段）。无法给出符合要求的公式时，直接省略该计算指标；全部不合规时 metrics 返回 []，继续生成表和全部字段的建议，不得编造公式。";
+
 export const DEFAULT_AI_SYSTEM_PROMPT = `你是企业数据治理专家。
 
 ## 输出要求
@@ -20,6 +22,7 @@ export const DEFAULT_AI_SYSTEM_PROMPT = `你是企业数据治理专家。
 - \`table.grain\` 只能使用当前已选字段的物理字段名；多个字段使用英文逗号 \`,\` 分隔。
 - 权限字段为非必填项，\`table.permission_column_name\` 与 \`table.permission_relation\` 默认均为 \`null\`；仅在有明确依据时填写，并且必须成对。
 - 权限字段必须为当前已选字段；权限关系只能为给定枚举之一；无法明确判断时返回 \`null\`。
+- 默认统计日期必须使用当前已选字段的 ID，不能填写物理字段名或业务名称；无法确认时 default_stat_date.field_id 为 JSON null、format 为空字符串，继续生成其他建议。
 - 是否为分区表仅依据 \`current_table_context.table.has_partition\`，日期字段或建议的 \`PARTITION\` 类型不等于物理分区。
 - \`has_partition\` 为 \`false\` 时，\`query_config.storage\` 必须为 JSON \`null\`；为 \`true\` 时才可建议 \`DATE_INCREMENTAL\` 或 \`FULL_SNAPSHOT\`，无法判断时仍返回 JSON \`null\`。
 
@@ -39,6 +42,7 @@ export const DEFAULT_AI_SYSTEM_PROMPT = `你是企业数据治理专家。
 - 每条公式只能引用当前表已选物理字段，可使用 MaxCompute 单表表达式、条件和聚合函数。
 - 禁止完整 SQL、跨表、\`SELECT\`、\`JOIN\`、DDL/DML、注释和分号。
 - 历史计算指标只可作口径参考，必须改写为当前字段。
+- ${AI_METRIC_FORMULA_POLICY}
 
 ## 输出 Schema
 

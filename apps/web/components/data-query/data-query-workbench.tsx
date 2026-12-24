@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { DataQueryExecution, DataQueryFilter, DataQueryMode, DataQueryRequest, DataQueryResultPage, SavedDataQuery, SavedDataQueryConfig, SavedDataQueryDetail, SemanticPackage, SemanticSelectableTablesResponse } from "@eureka-atlas/types";
-import { ArrowDownWideNarrow, ChevronDown, ChevronRight, CircleAlert, CircleHelp, Clock3, Code2, Database, Download, FolderOpen, Info, ListFilter, LoaderCircle, Play, RotateCcw, Save, Search, TableProperties, X } from "lucide-react";
+import type { DataQueryExecution, DataQueryFilter, DataQueryMode, DataQueryRequest, DataQueryResultPage, SavedDataQuery, SavedDataQueryConfig, SavedDataQueryDetail, SemanticPackage, SemanticSelectableTablesResponse } from "@flarex/types";
+import { ArrowDownWideNarrow, ChevronDown, ChevronRight, ChevronUp, CircleAlert, CircleHelp, Clock3, Code2, Database, Download, FolderOpen, GripVertical, Info, ListFilter, LoaderCircle, Play, RotateCcw, Save, Search, TableProperties, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/common/empty-state";
-import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertAction, AlertDescription, FloatingAlert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -40,6 +40,9 @@ export function DataQueryWorkbench() {
   const [saved, setSaved] = useState<SavedDataQuery | null>(null), [baseline, setBaseline] = useState("");
   const [saveOpen, setSaveOpen] = useState(false), [saveName, setSaveName] = useState(""), [saving, setSaving] = useState(false), [saveError, setSaveError] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false), [listRefresh, setListRefresh] = useState(0), [confirmOpen, setConfirmOpen] = useState(false);
+  const [configCollapsed, setConfigCollapsed] = useState(false);
+  const [draggingId, setDraggingId] = useState<string | null>(null), [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [validationAlert, setValidationAlert] = useState<{ id: number; text: string } | null>(null);
   const [loadValidation, setLoadValidation] = useState<{ key: string; errors: string[] } | null>(null);
   const pendingAction = useRef<(() => void) | null>(null);
   const config: SavedDataQueryConfig = { table_id: tableId, mode, field_ids: selected, filters, order_by: sortId ? [{ field_id: sortId, direction }] : [] };
@@ -96,7 +99,7 @@ export function DataQueryWorkbench() {
   },[execution,page,size,retry]);
   const chooseTable=async(id:string)=>{
     scope.current.abort();const controller=new AbortController();scope.current=controller;
-    setTableId(id);setPackage(null);setSelected([]);setFilters([]);setSortId("");setMode("DETAIL");setExecution(null);setData(null);setPage(1);setSearch("");setError("");setBusy(!!id);requestKey.current=null;setQueryUrl();setSavedUrl();setSaved(null);setBaseline("");setLoadValidation(null);
+    setTableId(id);setPackage(null);setSelected([]);setFilters([]);setSortId("");setMode("DETAIL");setExecution(null);setData(null);setPage(1);setSearch("");setError("");setValidationAlert(null);setBusy(!!id);requestKey.current=null;setQueryUrl();setSavedUrl();setSaved(null);setBaseline("");setLoadValidation(null);
     if (!id) return;
     try{const semantic=await api<SemanticPackage>("/packages/"+id,{signal:controller.signal});controller.signal.throwIfAborted();setPackage(semantic);setFilters(defaultFilters(semantic));setBaseline(configKey({ table_id: id, mode: "DETAIL", field_ids: [], filters: defaultFilters(semantic), order_by: [] }));}
     catch(cause){if(!controller.signal.aborted)setError(cause instanceof Error ? cause.message : "加载失败");}
@@ -104,7 +107,7 @@ export function DataQueryWorkbench() {
   };
   const openSaved = async (id: string) => {
     scope.current.abort(); const controller = new AbortController(); scope.current = controller;
-    setPackage(null); setSaved(null); setTableId(""); setSelected([]); setFilters([]); setSortId(""); setExecution(null); setData(null); setPage(1); setSearch(""); setError(""); setBusy(true); setBaseline(""); setLoadValidation(null); requestKey.current = null; setQueryUrl(); setSavedUrl(id);
+    setPackage(null); setSaved(null); setTableId(""); setSelected([]); setFilters([]); setSortId(""); setExecution(null); setData(null); setPage(1); setSearch(""); setError(""); setValidationAlert(null); setBusy(true); setBaseline(""); setLoadValidation(null); requestKey.current = null; setQueryUrl(); setSavedUrl(id);
     try {
       const stored = await api<SavedDataQueryDetail>("/saved-data-queries/" + encodeURIComponent(id), { signal: controller.signal });
       controller.signal.throwIfAborted(); applyConfig(stored.config); setSaved(stored); setBaseline(configKey(stored.config)); setLoadValidation({ key: configKey(stored.config), errors: stored.validation_errors });
@@ -127,12 +130,26 @@ export function DataQueryWorkbench() {
   };
   const fields=pkg ? outputFields(pkg,mode) : [];
   const toggle=(id:string)=>{const next=selected.includes(id)?selected.filter(item=>item!==id):[...selected,id];setSelected(next);if(sortId===id && !next.includes(id))setSortId("");};
+  const reorderSelected=(fromId:string,toId:string)=>{
+    if(!fromId || !toId || fromId===toId)return;
+    setSelected(prev=>{
+      const fromIndex=prev.indexOf(fromId),toIndex=prev.indexOf(toId);
+      if(fromIndex<0 || toIndex<0 || fromIndex===toIndex)return prev;
+      const next=[...prev];
+      const [moved]=next.splice(fromIndex,1);
+      next.splice(toIndex,0,moved);
+      return next;
+    });
+  };
   const changeMode=(value:string)=>{
     if(!pkg)return;const next=value as DataQueryMode;const allowed=new Set(outputFields(pkg,next).filter(field=>!field.disabled).map(field=>field.id));
     setMode(next);setSelected(selected.filter(id=>allowed.has(id)));if(!allowed.has(sortId))setSortId("");
   };
   const submit=async()=>{
-    if(!pkg || errors.length)return;setBusy(true);setError("");setData(null);setExecution(null);
+    if(!pkg)return;
+    const validationErrors=[...new Set([...errors,...(pkg.source.type!=="MAXCOMPUTE"?["当前仅支持 MaxCompute 数据源执行查询。"]:[])])];
+    if(validationErrors.length){setValidationAlert(prev=>({id:(prev?.id??0)+1,text:validationErrors[0]}));return;}
+    setValidationAlert(null);setBusy(true);setError("");setData(null);setExecution(null);
     const controller=scope.current;
     const input:DataQueryRequest=config;
     const json=JSON.stringify(input);if(requestKey.current?.json!==json)requestKey.current={json,key:crypto.randomUUID()};
@@ -151,8 +168,9 @@ export function DataQueryWorkbench() {
   const canRun=pkg?.source.type==="MAXCOMPUTE" && selected.length && !errors.length;
   const matchingFields = fields.filter(field => [field.name, field.column].some(text => text.toLowerCase().includes(search.trim().toLowerCase())));
   const modeLabel = mode === "DETAIL" ? "明细查询" : "汇总查询";
-  const toolbar = <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5"><h2 className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold text-slate-800"><ListFilter className="size-4" />查询配置{saved && <span className="max-w-64 truncate font-normal text-slate-500" title={saved.name}>{saved.name}</span>}{dirty && <Badge className="bg-amber-50 text-amber-700">未保存修改</Badge>}</h2><div className="flex items-center gap-2"><Button variant="ghost" size="sm" disabled={busy || saving} onClick={() => navigate(() => void chooseTable(tableId))}><RotateCcw className="size-3.5" />新建查询</Button><Button variant="outline" size="sm" disabled={!canRun || busy || saving} onClick={openSave}><Save className="size-3.5" />保存查询</Button><Button variant="outline" size="sm" onClick={() => setSheetOpen(true)}><FolderOpen className="size-3.5" />我的查询</Button></div></div>;
-  return <div className="flex min-h-[calc(100dvh-110px)] flex-col gap-4 lg:h-[calc(100dvh-110px)] lg:min-h-0">
+  const toolbar = <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5"><h2 className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold text-slate-800"><ListFilter className="size-4" />查询配置{saved && <span className="max-w-64 truncate font-normal text-slate-500" title={saved.name}>{saved.name}</span>}{dirty && <Badge className="bg-amber-50 text-amber-700">未保存修改</Badge>}{pkg && configCollapsed && <span className="text-xs font-normal tabular-nums text-[var(--ea-ink-subtle)]">{selected.length} 个字段 · {filters.length} 条筛选</span>}</h2><div className="flex items-center gap-2">{pkg && <><Button type="button" variant="ghost" size="sm" aria-expanded={!configCollapsed} onClick={() => setConfigCollapsed((value) => !value)}>{configCollapsed ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />}{configCollapsed ? "展开配置" : "收起配置"}</Button><span className="h-4 w-px bg-slate-200" /></>}<Button variant="ghost" size="sm" disabled={busy || saving} onClick={() => navigate(() => void chooseTable(tableId))}><RotateCcw className="size-3.5" />新建查询</Button><Button variant="outline" size="sm" disabled={!canRun || busy || saving} onClick={openSave}><Save className="size-3.5" />保存查询</Button><Button variant="outline" size="sm" onClick={() => setSheetOpen(true)}><FolderOpen className="size-3.5" />我的查询</Button></div></div>;
+  return <div className="flex min-h-[calc(100dvh-32px)] flex-col gap-4 lg:h-[calc(100dvh-32px)] lg:min-h-0">
+    {validationAlert && <FloatingAlert key={validationAlert.id} type="error">{validationAlert.text}</FloatingAlert>}
     {error && <Alert variant="destructive" className="shrink-0"><CircleAlert /><AlertDescription>{error}</AlertDescription><AlertAction>
       <Button variant="outline" size="sm" onClick={()=>{setError("");setRetry(retry+1);if(!pkg && saved)void openSaved(saved.id);else if(!pkg)setBootKey(bootKey+1);}}>重试</Button>
       {!pkg && <Button variant="ghost" size="sm" onClick={() => navigate(() => void chooseTable(""))}>返回本人数据查询</Button>}
@@ -186,14 +204,14 @@ export function DataQueryWorkbench() {
                   <Button variant="ghost" className="h-8 w-full justify-start px-2 text-xs text-slate-500" aria-expanded={expanded} onClick={()=>setClosed(expanded?[...closed,group]:closed.filter(item=>item!==group))}>{expanded?<ChevronDown className="size-3" />:<ChevronRight className="size-3" />}{label}<span className="ml-auto tabular-nums text-slate-400">{visible.length}</span></Button>
                   {expanded && visible.map(field=><label key={field.id} className={`flex min-h-6 items-center gap-2 rounded-md px-2 py-1.5 text-sm leading-5 transition-colors ${field.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-slate-50"} ${selected.includes(field.id) ? "bg-slate-100" : ""}`}>
                     <Checkbox aria-label={field.name} checked={selected.includes(field.id)} disabled={field.disabled} onCheckedChange={()=>toggle(field.id)} />
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-700" title={field.name}>{field.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ea-ink-primary)]" title={field.name}>{field.name}</span>
                     <span className="max-w-32 shrink truncate text-right text-xs text-slate-400" title={`${field.column}${field.disabled ? " · "+(field.column==="计算指标"?"仅汇总模式可选":"未开放分组") : ""}`}>{field.column}{field.disabled && ` · ${field.column==="计算指标"?"仅汇总模式可选":"未开放分组"}`}</span>
                   </label>)}
                 </section>;
               })}
               {!matchingFields.length && <p className="py-8 text-center text-xs text-slate-400">没有匹配的字段</p>}
             </div>
-            <div className="shrink-0 border-t border-slate-100 bg-slate-50/60 px-4 py-3 text-xs leading-5 text-slate-400">{mode==="DETAIL"?"勾选字段作为结果列，按选择顺序展示。":"选择指标及分组维度，按正式治理口径汇总。"}</div>
+            <div className="shrink-0 border-t border-slate-100 bg-slate-50/60 px-4 py-3 text-xs leading-5 text-slate-400">{mode==="DETAIL"?"勾选字段作为结果列，可在右侧拖拽调整列顺序。":"选择指标及分组维度，按正式治理口径汇总。"}</div>
           </> : <div className="flex min-h-48 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
             {busy ? <LoaderCircle className="size-5 animate-spin text-slate-400" /> : <TableProperties className="size-6 text-slate-300" />}
             <p className="text-xs leading-6 text-slate-400">{busy ? "正在加载数据集…" : "选择数据集后，在此勾选查询字段"}</p>
@@ -207,19 +225,77 @@ export function DataQueryWorkbench() {
         </Card> : <>
           <Card className="shrink-0 rounded-xl shadow-none">
             {toolbar}
-            {saved && saved.content_version !== pkg.content_version && <p className="flex items-center gap-2 px-5 pt-3 text-xs text-amber-700"><Info className="size-4 shrink-0" />正式语义已更新，执行和保存将使用当前口径。</p>}
-            {errors.length > 0 && <div className="space-y-1 px-5 pt-3 text-xs text-rose-600" role="status">{[...new Set(errors)].map(message => <p key={message}>{message}</p>)}</div>}
-            <div className="px-5 py-4">
-              <QueryFilters key={tableId} pkg={pkg} filters={filters} onChange={setFilters} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3">
-              <ArrowDownWideNarrow className="size-4 text-slate-400" /><span className="mr-1 text-xs text-slate-500">排序</span>
-              <Combobox aria-label="排序字段" className="h-9 w-44" inputClassName="h-9 border-slate-200 shadow-none" value={sortId} options={[{value:"",label:"不排序"},...fields.filter(field=>selected.includes(field.id)).map(field=>({value:field.id,label:field.name}))]} onValueChange={setSortId} />
-              <Combobox aria-label="排序方向" className="h-9 w-24" inputClassName="justify-between border border-slate-200 bg-white px-3" searchable={false} disabled={!sortId} value={direction} options={[{value:"ASC",label:"升序"},{value:"DESC",label:"降序"}]} onValueChange={value=>setDirection(value as "ASC"|"DESC")} />
-              <div className="ml-auto flex items-center gap-2">{running && <Button variant="outline" disabled={execution?.status==="CANCELLING"} onClick={()=>void cancel()}><X className="size-4" />取消</Button>}<Button disabled={!canRun || busy || !!running} onClick={()=>void submit()}>{busy || running ? <LoaderCircle className="size-4 animate-spin" /> : <Play className="size-4" />}{running ? "查询中" : "查询"}</Button></div>
-            </div>
-            {pkg.source.type!=="MAXCOMPUTE" && <p className="flex items-center gap-2 px-5 py-3 text-xs text-amber-600"><Info className="size-4" />当前仅支持 MaxCompute 数据源执行查询。</p>}
-            {mode==="AGGREGATE" && selected.length>0 && !canRun && pkg.source.type==="MAXCOMPUTE" && <p className="px-5 py-3 text-xs text-amber-600">汇总查询需要至少选择一个指标。</p>}
+            {!configCollapsed && <>
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 bg-slate-50/50 px-5 py-2.5 text-xs">
+                <span className="shrink-0 text-[var(--ea-ink-muted)]">输出列：</span>
+                {selected.length > 0 ? selected.map((id) => {
+                  const field = fields.find((item) => item.id === id);
+                  const invalid = !field || field.disabled;
+                  const isDragging = draggingId === id;
+                  const isDragOver = dragOverId === id && draggingId !== null && draggingId !== id;
+                  return (
+                    <span
+                      key={id}
+                      draggable
+                      title={`${field?.name ?? id}（拖拽调整列顺序）`}
+                      onDragStart={(event) => {
+                        setDraggingId(id);
+                        event.dataTransfer?.setData("text/plain", id);
+                        if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+                      }}
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+                        if (dragOverId !== id) setDragOverId(id);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverId === id) setDragOverId(null);
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        const fromId = draggingId || event.dataTransfer?.getData("text/plain") || "";
+                        reorderSelected(fromId, id);
+                        setDraggingId(null);
+                        setDragOverId(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggingId(null);
+                        setDragOverId(null);
+                      }}
+                      className={`inline-flex cursor-grab select-none items-center gap-1 rounded-[4px] border px-2 py-0.5 text-xs font-medium transition-all active:cursor-grabbing ${
+                        invalid
+                          ? "border-rose-200 bg-rose-50 text-rose-700"
+                          : "border-[#c5daf7] bg-[var(--ea-nav-active-bg)] text-[var(--ea-nav-active-fg)]"
+                      } ${isDragging ? "opacity-45" : ""} ${isDragOver ? "border-[var(--ea-primary)] ring-2 ring-[var(--ea-primary)]/30" : ""}`}
+                    >
+                      <GripVertical className="size-3 shrink-0 opacity-45" />
+                      <span className="max-w-44 truncate">{field?.name ?? id}</span>
+                      <button
+                        type="button"
+                        draggable={false}
+                        aria-label={`移除输出列 ${field?.name ?? id}`}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={() => toggle(id)}
+                        className="ml-0.5 inline-flex cursor-pointer items-center text-current opacity-65 transition-opacity hover:opacity-100"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </span>
+                  );
+                }) : <span className="text-[var(--ea-ink-subtle)]">请从左侧勾选输出字段</span>}
+              </div>
+              {saved && saved.content_version !== pkg.content_version && <p className="flex items-center gap-2 px-5 pt-3 text-xs text-amber-700"><Info className="size-4 shrink-0" />正式语义已更新，执行和保存将使用当前口径。</p>}
+              <div className="px-5 py-4">
+                <QueryFilters key={tableId} pkg={pkg} filters={filters} onChange={setFilters} />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3">
+                <ArrowDownWideNarrow className="size-4 text-slate-400" /><span className="mr-1 text-xs text-slate-500">排序</span>
+                <Combobox aria-label="排序字段" className="h-9 w-44" inputClassName="h-9 border-slate-200 shadow-none" value={sortId} options={[{value:"",label:"不排序"},...fields.filter(field=>selected.includes(field.id)).map(field=>({value:field.id,label:field.name}))]} onValueChange={setSortId} />
+                <Combobox aria-label="排序方向" className="h-9 w-24" inputClassName="justify-between border border-slate-200 bg-white px-3" searchable={false} disabled={!sortId} value={direction} options={[{value:"ASC",label:"升序"},{value:"DESC",label:"降序"}]} onValueChange={value=>setDirection(value as "ASC"|"DESC")} />
+                <div className="ml-auto flex items-center gap-2">{running && <Button variant="outline" disabled={execution?.status==="CANCELLING"} onClick={()=>void cancel()}><X className="size-4" />取消</Button>}<Button disabled={!pkg || busy || !!running} onClick={()=>void submit()}>{busy || running ? <LoaderCircle className="size-4 animate-spin" /> : <Play className="size-4" />}{running ? "查询中" : "查询"}</Button></div>
+              </div>
+              {pkg.source.type!=="MAXCOMPUTE" && <p className="flex items-center gap-2 px-5 py-3 text-xs text-amber-600"><Info className="size-4" />当前仅支持 MaxCompute 数据源执行查询。</p>}
+            </>}
           </Card>
           <Card className="flex min-h-96 min-w-0 flex-1 flex-col overflow-hidden rounded-xl shadow-none">
             <Tabs defaultValue="data" className="flex min-h-0 flex-1 flex-col">

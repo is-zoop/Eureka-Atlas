@@ -1,28 +1,24 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { AssetStatus, prisma } from "@eureka-atlas/database";
-
-export type CreateGovernanceTaskInput = { tableId?: string; columns?: string[] };
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { prisma } from "@flarex/database";
 
 @Injectable()
 export class GovernanceService {
-  async create(input: CreateGovernanceTaskInput) {
-    const tableId = input.tableId?.trim();
-    const columnIds = [...new Set((input.columns ?? []).filter((id): id is string => typeof id === "string" && Boolean(id.trim())).map((id) => id.trim()))];
-    if (!tableId) throw new BadRequestException("请选择需要治理的数据表");
-    if (!columnIds.length) throw new BadRequestException("请至少选择一个字段");
-
-    const table = await prisma.metaTable.findUnique({ where: { id: tableId }, select: { id: true } });
-    if (!table) throw new NotFoundException("数据表不存在");
-    const columns = await prisma.metaColumn.findMany({ where: { id: { in: columnIds }, metaTableId: tableId, status: AssetStatus.ACTIVE }, select: { id: true } });
-    if (columns.length !== columnIds.length) throw new BadRequestException("选择的字段必须属于当前表且仍然有效");
-
-    const task = await prisma.governanceTask.create({ data: { metaTableId: tableId, selectedColumns: columnIds, createdBy: "local-user" } });
-    return { id: task.id, status: task.status, createdAt: task.createdAt };
-  }
-
   async list() {
     const tasks = await prisma.governanceTask.findMany({ include: { metaTable: { include: { metaProject: true } } }, orderBy: { createdAt: "desc" } });
-    return Promise.all(tasks.map(async (task) => ({ id: task.id, table: { id: task.metaTable.id, name: task.metaTable.name, project: task.metaTable.metaProject.name }, columnCount: this.columnIds(task.selectedColumns).length, semanticCount: await prisma.columnSemantic.count({ where: { metaColumnId: { in: this.columnIds(task.selectedColumns) } } }), status: task.status, createdBy: task.createdBy, createdAt: task.createdAt, updatedAt: task.updatedAt })));
+    return Promise.all(tasks.map(async (task) => {
+      const selectedIds = this.columnIds(task.selectedColumns);
+      return {
+        id: task.id,
+        table: { id: task.metaTable.id, name: task.metaTable.name, project: task.metaTable.metaProject.name },
+        columnCount: selectedIds.length,
+        semanticCount: await prisma.columnSemantic.count({ where: { metaColumnId: { in: selectedIds } } }),
+        status: task.status,
+        createdBy: task.createdBy,
+        createdByName: task.createdByName,
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
+      };
+    }));
   }
 
   async get(id: string) {
@@ -36,6 +32,7 @@ export class GovernanceService {
       id: task.id,
       status: task.status,
       createdBy: task.createdBy,
+      createdByName: task.createdByName,
       createdAt: task.createdAt,
       updatedAt: task.updatedAt,
       aiSuggestionCount,

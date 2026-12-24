@@ -1,4 +1,4 @@
-import type { AuthUser, PersonalCredential, PersonalCredentialSecret } from "@eureka-atlas/types";
+import type { AuthUser, PersonalCredential, PersonalCredentialSecret } from "@flarex/types";
 import { api } from "./api";
 import { endSession } from "./auth";
 

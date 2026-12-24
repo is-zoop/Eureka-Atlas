@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
-import { DataSourceType } from "@eureka-atlas/database";
+import { BadGatewayException, BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { DataSourceType } from "@flarex/database";
 import { basename, extname, isAbsolute, relative, resolve } from "node:path";
 import { MaxComputeClient } from "./maxcompute.client";
 import {
@@ -10,6 +10,7 @@ import {
   RemoteTable,
   RemoteTableSummary,
   SourceAdapter,
+  storageBytes,
 } from "./datasource-adapter";
 
 type SourceConfig = Record<string, unknown>;
@@ -30,13 +31,27 @@ type SourceConnection = {
 const text = (value: unknown) =>
   typeof value === "string" ? value.trim() : "";
 const number = (value: unknown) => {
+  if (value === null || value === undefined || value === "") return undefined;
   const result = Number(value);
   return Number.isFinite(result) ? result : undefined;
 };
 const rows = (result: unknown): Record<string, unknown>[] =>
   Array.isArray(result) ? (result as Record<string, unknown>[]) : [];
+const tableStorage = (result: unknown) => {
+  const storage = new Map<string, bigint>();
+  for (const row of rows(result)) {
+    const bytes = storageBytes(row.storage_bytes ?? row.STORAGE_BYTES);
+    const name = row.name ?? row.NAME;
+    if (typeof name === "string" && bytes !== undefined) storage.set(name, bytes);
+  }
+  return storage;
+};
 const optional = (value: unknown) =>
   value === null || value === undefined ? undefined : String(value);
+const requireRemoteTable = (table: Record<string, unknown> | undefined) => {
+  if (!table) throw new NotFoundException("源表不存在或当前数据源账号无权访问。");
+  return table;
+};
 
 abstract class RelationalAdapter implements SourceAdapter {
   protected readonly config: SourceConfig;
@@ -48,6 +63,7 @@ abstract class RelationalAdapter implements SourceAdapter {
   abstract listNamespaces(): Promise<DataSpace[]>;
   abstract testConnection(): Promise<void>;
   abstract listTables(space: DataSpace): Promise<RemoteTableSummary[]>;
+  abstract listTableStorage(space: DataSpace): Promise<Map<string, bigint>>;
   abstract getTableMetadata(
     space: DataSpace,
     name: string,
@@ -110,23 +126,51 @@ class MysqlAdapter extends RelationalAdapter {
       await pool.end();
     }
   }
+  async listTableStorage(space: DataSpace) {
+    const pool = await this.pool(space.catalog);
+    try {
+      const [result] = await pool.query(
+        `SELECT TABLE_NAME AS name, CAST(DATA_LENGTH + INDEX_LENGTH AS CHAR) AS storage_bytes
+         FROM information_schema.tables
+         WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'
+           AND ENGINE NOT IN ('MEMORY', 'FEDERATED', 'BLACKHOLE', 'NDB', 'NDBCLUSTER')`,
+        [space.catalog],
+      );
+      return tableStorage(result);
+    } finally {
+      await pool.end();
+    }
+  }
   async getTableMetadata(space: DataSpace, name: string): Promise<RemoteTable> {
     const pool = await this.pool(space.catalog);
     try {
       const [tables] = await pool.query(
-        "SELECT table_type, table_comment FROM information_schema.tables WHERE table_schema = ? AND table_name = ?",
+        "SELECT TABLE_TYPE AS table_type, TABLE_COMMENT AS table_comment FROM information_schema.tables WHERE table_schema = ? AND table_name = ?",
         [space.catalog, name],
       );
+      const table = requireRemoteTable(rows(tables)[0]);
+      // MySQL 8 uses uppercase INFORMATION_SCHEMA result labels without explicit aliases.
       const [columns] = await pool.query(
-        "SELECT column_name, column_type, column_comment, is_nullable, column_default, column_key, character_maximum_length, numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position",
+        `SELECT COLUMN_NAME AS column_name, COLUMN_TYPE AS column_type,
+                COLUMN_COMMENT AS column_comment, IS_NULLABLE AS is_nullable,
+                COLUMN_DEFAULT AS column_default, COLUMN_KEY AS column_key,
+                CHARACTER_MAXIMUM_LENGTH AS character_maximum_length,
+                NUMERIC_PRECISION AS numeric_precision, NUMERIC_SCALE AS numeric_scale
+         FROM information_schema.columns
+         WHERE table_schema = ? AND table_name = ?
+         ORDER BY ordinal_position`,
         [space.catalog, name],
       );
-      const table = rows(tables)[0] ?? {};
+      const fields = rows(columns).map((column) => this.column(column));
+      if (!fields.length)
+        throw new NotFoundException("源表没有可读取的字段，请检查数据源账号权限。");
+      if (fields.some((field) => !field.name || !field.dataType))
+        throw new BadGatewayException("数据源返回了缺少字段名或类型的表结构。");
       return {
         name,
         type: text(table.table_type) === "VIEW" ? "VIEW" : "TABLE",
         comment: text(table.table_comment) || undefined,
-        columns: rows(columns).map((column) => this.column(column)),
+        columns: fields,
       };
     } finally {
       await pool.end();
@@ -216,21 +260,48 @@ class PostgresAdapter extends RelationalAdapter {
       await client.end();
     }
   }
+  async listTableStorage(space: DataSpace) {
+    const client = await this.client(space.catalog);
+    try {
+      const result = await client.query(
+        `WITH RECURSIVE relations AS (
+           SELECT c.oid, c.relkind, c.relname AS name
+           FROM pg_catalog.pg_class c
+           JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = $1 AND c.relkind IN ('r', 'p')
+           UNION ALL
+           SELECT c.oid, c.relkind, parent.name
+           FROM relations parent
+           JOIN pg_catalog.pg_inherits i ON i.inhparent = parent.oid
+           JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
+           WHERE parent.relkind = 'p'
+         )
+         SELECT name, COALESCE(SUM(pg_catalog.pg_total_relation_size(oid))
+           FILTER (WHERE relkind = 'r'), 0)::text AS storage_bytes
+         FROM relations GROUP BY name`,
+        [space.schema],
+      );
+      return tableStorage(result.rows);
+    } finally {
+      await client.end();
+    }
+  }
   async getTableMetadata(space: DataSpace, name: string): Promise<RemoteTable> {
     const client = await this.client(space.catalog);
     try {
-      const table = await client.query(
-        "SELECT table_type FROM information_schema.tables WHERE table_catalog = $1 AND table_schema = $2 AND table_name = $3",
+      const result = await client.query(
+        "SELECT t.table_type, pg_catalog.obj_description(c.oid, 'pg_class') AS comment FROM information_schema.tables t JOIN pg_catalog.pg_namespace n ON n.nspname = t.table_schema JOIN pg_catalog.pg_class c ON c.relnamespace = n.oid AND c.relname = t.table_name WHERE t.table_catalog = $1 AND t.table_schema = $2 AND t.table_name = $3",
         [space.catalog, space.schema, name],
       );
+      const table = requireRemoteTable(rows(result.rows)[0]);
       const columns = await client.query(
-        "SELECT c.column_name, c.udt_name, c.is_nullable, c.column_default, c.character_maximum_length, c.numeric_precision, c.numeric_scale, pgd.description AS comment, EXISTS (SELECT 1 FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema WHERE tc.constraint_type = 'PRIMARY KEY' AND kcu.table_schema = c.table_schema AND kcu.table_name = c.table_name AND kcu.column_name = c.column_name) AS is_primary FROM information_schema.columns c LEFT JOIN pg_catalog.pg_statio_all_tables st ON st.relname = c.table_name LEFT JOIN pg_catalog.pg_description pgd ON pgd.objoid = st.relid AND pgd.objsubid = c.ordinal_position WHERE c.table_catalog = $1 AND c.table_schema = $2 AND c.table_name = $3 ORDER BY c.ordinal_position",
+        "SELECT c.column_name, c.udt_name, c.is_nullable, c.column_default, c.character_maximum_length, c.numeric_precision, c.numeric_scale, pg_catalog.col_description(rel.oid, c.ordinal_position) AS comment, EXISTS (SELECT 1 FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema AND tc.table_name = kcu.table_name WHERE tc.constraint_type = 'PRIMARY KEY' AND kcu.table_schema = c.table_schema AND kcu.table_name = c.table_name AND kcu.column_name = c.column_name) AS is_primary FROM information_schema.columns c JOIN pg_catalog.pg_namespace n ON n.nspname = c.table_schema JOIN pg_catalog.pg_class rel ON rel.relnamespace = n.oid AND rel.relname = c.table_name WHERE c.table_catalog = $1 AND c.table_schema = $2 AND c.table_name = $3 ORDER BY c.ordinal_position",
         [space.catalog, space.schema, name],
       );
       return {
         name,
-        type:
-          text(rows(table.rows)[0]?.table_type) === "VIEW" ? "VIEW" : "TABLE",
+        type: text(table.table_type) === "VIEW" ? "VIEW" : "TABLE",
+        comment: text(table.comment) || undefined,
         columns: rows(columns.rows).map((column) => {
           const dataType = text(column.udt_name);
           return {
@@ -328,6 +399,22 @@ class SqlServerAdapter extends RelationalAdapter {
       await pool.close();
     }
   }
+  async listTableStorage(space: DataSpace) {
+    const pool = await this.connect(space.catalog);
+    try {
+      const result = await pool.request().input("schema", space.schema).query(
+        `SELECT o.name, CONVERT(varchar(32), SUM(p.used_page_count) * 8192) AS storage_bytes
+         FROM sys.dm_db_partition_stats p
+         JOIN sys.objects o ON o.object_id = p.object_id
+         JOIN sys.schemas s ON s.schema_id = o.schema_id
+         WHERE s.name = @schema AND o.type IN ('U', 'V')
+         GROUP BY o.object_id, o.name`,
+      );
+      return tableStorage(result.recordset);
+    } finally {
+      await pool.close();
+    }
+  }
   async getTableMetadata(space: DataSpace, name: string): Promise<RemoteTable> {
     const pool = await this.connect(space.catalog);
     try {
@@ -335,9 +422,10 @@ class SqlServerAdapter extends RelationalAdapter {
         .request()
         .input("schema", space.schema)
         .input("name", name);
-      const table = await request.query(
+      const result = await request.query(
         "SELECT TABLE_TYPE AS type FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = @schema AND TABLE_NAME = @name",
       );
+      const table = requireRemoteTable(rows(result.recordset)[0]);
       const columns = await pool
         .request()
         .input("schema", space.schema)
@@ -347,8 +435,7 @@ class SqlServerAdapter extends RelationalAdapter {
         );
       return {
         name,
-        type:
-          text(rows(table.recordset)[0]?.type) === "VIEW" ? "VIEW" : "TABLE",
+        type: text(table.type) === "VIEW" ? "VIEW" : "TABLE",
         columns: rows(columns.recordset).map((column) => {
           const dataType = text(column.data_type);
           return {
@@ -433,15 +520,61 @@ class OracleAdapter extends RelationalAdapter {
       await connection.close();
     }
   }
+  async listTableStorage(space: DataSpace) {
+    const oracle = await import("oracledb");
+    const connection = await this.connect();
+    try {
+      // Oracle exposes segment sizes for the connected user's schema through
+      // USER_SEGMENTS. Other schemas require access to DBA_SEGMENTS.
+      const segments = space.schema === this.credentials.username?.toUpperCase()
+        || space.schema === this.credentials.username
+        ? "SELECT segment_name, segment_type, bytes FROM user_segments"
+        : "SELECT segment_name, segment_type, bytes FROM dba_segments WHERE owner = :owner";
+      const result = await connection.execute(
+        `WITH tables_in_scope AS (
+           SELECT t.table_name FROM all_tables t
+           WHERE t.owner = :owner AND t.temporary = 'N' AND t.cluster_name IS NULL
+             AND NOT EXISTS (SELECT 1 FROM all_external_tables e
+               WHERE e.owner = t.owner AND e.table_name = t.table_name)
+         ), segment_owners AS (
+           SELECT table_name, table_name AS segment_name, 'TABLE' AS family FROM tables_in_scope
+           UNION
+           SELECT table_name, index_name, 'INDEX' FROM all_indexes
+           WHERE owner = :owner AND table_owner = :owner
+           UNION
+           SELECT table_name, segment_name, 'LOB' FROM all_lobs WHERE owner = :owner
+           UNION
+           SELECT table_name, index_name, 'INDEX' FROM all_lobs WHERE owner = :owner
+         ), segments AS (
+           SELECT segment_name, bytes,
+             CASE WHEN segment_type IN ('TABLE', 'TABLE PARTITION', 'TABLE SUBPARTITION') THEN 'TABLE'
+                  WHEN segment_type IN ('INDEX', 'INDEX PARTITION', 'INDEX SUBPARTITION', 'LOBINDEX') THEN 'INDEX'
+                  WHEN segment_type IN ('LOBSEGMENT', 'LOB PARTITION', 'LOB SUBPARTITION') THEN 'LOB' END AS family
+           FROM (${segments})
+         )
+         SELECT t.table_name AS name, TO_CHAR(COALESCE(SUM(s.bytes), 0)) AS storage_bytes
+         FROM tables_in_scope t
+         LEFT JOIN segment_owners o ON o.table_name = t.table_name
+         LEFT JOIN segments s ON s.segment_name = o.segment_name AND s.family = o.family
+         GROUP BY t.table_name`,
+        { owner: space.schema },
+        { outFormat: oracle.OUT_FORMAT_OBJECT },
+      );
+      return tableStorage(result.rows);
+    } finally {
+      await connection.close();
+    }
+  }
   async getTableMetadata(space: DataSpace, name: string): Promise<RemoteTable> {
     const oracle = await import("oracledb");
     const connection = await this.connect();
     try {
-      const object = await connection.execute(
+      const result = await connection.execute(
         "SELECT object_type AS type FROM all_objects WHERE owner = :owner AND object_name = :name AND object_type IN ('TABLE', 'VIEW')",
         { owner: space.schema.toUpperCase(), name: name.toUpperCase() },
         { outFormat: oracle.OUT_FORMAT_OBJECT },
       );
+      const object = requireRemoteTable(rows(result.rows)[0]);
       const columns = await connection.execute(
         "SELECT c.column_name AS name, c.data_type AS data_type, c.nullable AS is_nullable, c.data_default AS default_value, c.data_length AS length, c.data_precision AS precision, c.data_scale AS scale, cc.comments AS comment, CASE WHEN pk.column_name IS NULL THEN 0 ELSE 1 END AS is_primary FROM all_tab_columns c LEFT JOIN all_col_comments cc ON cc.owner = c.owner AND cc.table_name = c.table_name AND cc.column_name = c.column_name LEFT JOIN (SELECT acc.owner, acc.table_name, acc.column_name FROM all_constraints ac JOIN all_cons_columns acc ON ac.owner = acc.owner AND ac.constraint_name = acc.constraint_name WHERE ac.constraint_type = 'P') pk ON pk.owner = c.owner AND pk.table_name = c.table_name AND pk.column_name = c.column_name WHERE c.owner = :owner AND c.table_name = :name ORDER BY c.column_id",
         { owner: space.schema.toUpperCase(), name: name.toUpperCase() },
@@ -450,10 +583,7 @@ class OracleAdapter extends RelationalAdapter {
       return {
         name,
         type:
-          text(rows(object.rows)[0]?.TYPE ?? rows(object.rows)[0]?.type) ===
-          "VIEW"
-            ? "VIEW"
-            : "TABLE",
+          text(object.TYPE ?? object.type) === "VIEW" ? "VIEW" : "TABLE",
         columns: rows(columns.rows).map((column) => {
           const dataType = text(column.DATA_TYPE ?? column.data_type);
           return {
@@ -536,6 +666,20 @@ class SqliteAdapter extends RelationalAdapter {
       db.close();
     }
   }
+  async listTableStorage() {
+    const db = await this.open();
+    try {
+      const result = db.prepare(
+        `SELECT s.tbl_name AS name, SUM(d.pgsize) AS storage_bytes
+         FROM dbstat d JOIN sqlite_schema s ON s.name = d.name
+         WHERE d.aggregate = TRUE AND s.type IN ('table', 'index')
+         GROUP BY s.tbl_name`,
+      ).safeIntegers().all();
+      return tableStorage(result);
+    } finally {
+      db.close();
+    }
+  }
   async getTableMetadata(
     _space: DataSpace,
     name: string,
@@ -543,10 +687,8 @@ class SqliteAdapter extends RelationalAdapter {
     const db = await this.open();
     try {
       const quoted = name.replaceAll("'", "''");
-      const type = text(
-        rows(
-          db.prepare("SELECT type FROM sqlite_master WHERE name = ?").all(name),
-        )[0]?.type,
+      const table = requireRemoteTable(
+        rows(db.prepare("SELECT type FROM sqlite_master WHERE name = ? AND type IN ('table', 'view')").all(name))[0],
       );
       const columns = rows(
         db.prepare(`PRAGMA table_info('${quoted}')`).all(),
@@ -562,7 +704,7 @@ class SqliteAdapter extends RelationalAdapter {
           isPartition: false,
         };
       });
-      return { name, type: type === "view" ? "VIEW" : "TABLE", columns };
+      return { name, type: table.type === "view" ? "VIEW" : "TABLE", columns };
     } finally {
       db.close();
     }
@@ -612,6 +754,9 @@ class MaxComputeAdapter implements SourceAdapter {
   }
   async listTables(space: DataSpace) {
     return this.client.listTables(space.catalog);
+  }
+  async listTableStorage(space: DataSpace) {
+    return this.client.listTableStorage(space.catalog, space.schema);
   }
   async getTableMetadata(space: DataSpace, name: string) {
     return this.client.getTable(name, space.catalog);

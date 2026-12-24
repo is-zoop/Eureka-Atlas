@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { SemanticSelectableTable } from "@eureka-atlas/types";
+import type { SemanticSelectableTable } from "@flarex/types";
 import { agentSelectionRequest } from "@/lib/agent-selection";
 import { SemanticTableSelector } from "@/components/semantic/semantic-table-selector";
 import { Button } from "@/components/ui/button";
@@ -122,7 +122,7 @@ export function AgentSelection({ viewId }: { viewId: string }) {
     }
   };
   return (
-    <main aria-label="Atlas数据目录" className="space-y-4">
+    <main aria-label="FlareX数据目录" className="space-y-4">
       {busy && !data && (
         <p role="status" className="text-sm text-slate-500">
           正在确认当前对话的选数授权…

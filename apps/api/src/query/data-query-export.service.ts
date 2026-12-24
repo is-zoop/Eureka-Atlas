@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import type { Writable } from "node:stream";
-import type { QueryResultColumn } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { QueryResultColumn } from "@flarex/types" with { "resolution-mode": "import" };
 import { DataQueryService } from "./data-query.service";
 const safeCell = (value: unknown): string | boolean | null => {
   if(value === null)return null;

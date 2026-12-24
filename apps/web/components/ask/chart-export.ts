@@ -1,4 +1,4 @@
-import type { AskChartSpec, AskSavedQueryResult } from "@eureka-atlas/types";
+import type { AskChartSpec, AskSavedQueryResult } from "@flarex/types";
 
 import { chartColors } from "./chart-data";
 

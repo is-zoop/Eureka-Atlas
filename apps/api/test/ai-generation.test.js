@@ -12,13 +12,13 @@ test("uses Markdown only as temporary AI generation reference", () => {
   assert.throws(() => service.reference({ content: "x".repeat(1_000_001) }), /1 MB/);
 });
 
-test("limits inferred metrics to five while allowing more explicitly documented metrics", () => {
+test("parsing excess optional metrics does not fail generation; the saved quota is applied after formula validation", () => {
   const service = new GovernanceAiService({});
   const result = { table: { business_name: "销售表", description: "销售数据" }, columns: [{ column_name: "pay_amt", metric_name: "支付金额", semantic_type: "METRIC" }], metrics: Array.from({ length: 6 }, (_, index) => ({ name: `指标${index}`, formula: "SUM(pay_amt)" })) };
-  assert.throws(() => service.parse(JSON.stringify(result), ["pay_amt"], new Map(), undefined), /最多只能建议 5 个.*计算指标/);
+  assert.equal(service.parse(JSON.stringify(result), ["pay_amt"], new Map(), undefined).metrics.length, 6);
   const contract = { table: { business_name: null, description: null }, columns: [], metrics: result.metrics.map(metric => ({ ...metric, unit: null, evidence: metric.name })) };
   assert.equal(service.parse(JSON.stringify(result), ["pay_amt"], new Map(), contract).metrics.length, 6);
-  assert.throws(() => service.parse(JSON.stringify(result), ["pay_amt"], new Map(), { ...contract, metrics: [] }), /最多只能建议 5/);
+  assert.equal(service.parse(JSON.stringify(result), ["pay_amt"], new Map(), { ...contract, metrics: [] }).metrics.length, 6);
 });
 
 test("normalizes new table and column semantic suggestions", () => {

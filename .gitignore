@@ -13,3 +13,12 @@ apps/wps-addin/.build-tools/
 apps/wps-addin/.installer-build/
 apps/wps-addin/release/
 apps/wps-addin/dist-desktop/
+
+# Local credentials, plugin staging and generated caches
+.env.*
+!.env.docker.example
+.pi/plugins/.staging/
+.pnpm-store/
+__pycache__/
+*.pyc
+*.tsbuildinfo

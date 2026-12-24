@@ -10,7 +10,7 @@ function visit(name, from) {
   if (!folder) throw new Error(`Missing dependency license: ${name}`);
   const file = join(realpathSync(folder), 'package.json'); const pkg = JSON.parse(readFileSync(file, 'utf8'));
   const id = `${pkg.name}@${pkg.version}`; if (visited.has(id)) return; visited.add(id);
-  if (!pkg.name.startsWith('@eureka-atlas/')) {
+  if (!pkg.name.startsWith('@flarex/')) {
     const files = readdirSync(folder).filter(x => /^(license|licence|copying|notice)(\.|$)/i.test(x));
     const supplemental = join(root, 'installer', 'licenses', `${id}.txt`);
     if (!files.length && !existsSync(supplemental)) throw new Error(`Missing license text: ${id}`);

@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('node:path'),ts=require('typescript'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
-const format=require('@eureka-atlas/result-format');
+const format=require('@flarex/result-format');
 function load(file,overrides){const m={exports:{}};const code=ts.transpileModule(fs.readFileSync(path.join(__dirname,'../'+file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;new Function('module','exports','require',code)(m,m.exports,n=>n in overrides?overrides[n]:require(n));return m.exports;}
 test('web result and MCP presentation apply existing percentage and monetary units identically',()=>{
  const{QueryResult}=load('components/ask/query-result.tsx',{'@/components/ui/button':{Button:()=>null},'@/components/ui/table':{Table:({children})=>React.createElement('table',null,children)},'./query-visualization':{QueryVisualization:({children})=>children}});

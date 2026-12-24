@@ -1,12 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { isDeepStrictEqual } from "node:util";
+import { createHash } from "node:crypto";
 import { requireMemberNo } from "../auth/member-no";
-import { DataSourceType, QueryExecutionKind, Prisma, QueryExecutionStatus, prisma } from "@eureka-atlas/database";
-import type { DataDimensionValuesRequest, DataQueryRequest, DimensionValuesRequest, QueryExecution, QueryRequest, QueryResult, QueryResultColumn, SemanticPackage } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import { DataSourceType, QueryExecutionKind, Prisma, QueryExecutionStatus, prisma } from "@flarex/database";
+import type { DataDimensionValuesRequest, DataQueryRequest, DimensionValuesRequest, QueryExecution, QueryRequest, QueryResult, QueryResultColumn, SemanticPackage } from "@flarex/types" with { "resolution-mode": "import" };
 import { DatasourceService } from "../datasource/datasource.service";
 import { MaxComputeClient } from "../metadata/maxcompute.client";
 import { PackageService } from "../package/package.service";
 import { QueryCompilerService, type CompiledQuery } from "./query-compiler.service";
+import { canJoinForMetrics, joinGuardAlias, joinRowAlias, partitionKey, relatedFieldIds, sameQueryProject, usesExplicitTargetDate, type RelationshipQueryPlan } from "./query-relationships";
 
 export type QueryAdmission = {sessionId:string;revision:number;check:(tx:Prisma.TransactionClient)=>Promise<void>};
 
@@ -80,11 +82,90 @@ export class QueryExecutionService implements OnModuleInit, OnModuleDestroy {
     return this.submitPackage(memberNo, await this.packages.get(input.table_id), input);
   }
 
-  async submitPackage(memberNo: string, pkg: SemanticPackage, input: QueryRequest, admission?:QueryAdmission): Promise<QueryExecution> {
+  async submitPackage(memberNo: string, pkg: SemanticPackage, input: QueryRequest, admission?:QueryAdmission, relationships?: RelationshipQueryPlan): Promise<QueryExecution> {
     requireMemberNo(memberNo);
     this.assertMaxCompute(pkg.source.type);
-    const compiled = this.compiler.compileQuery(pkg, input, { snapshotDate: await this.resolveSnapshot(pkg) });
-    return this.createAndSubmit(memberNo, pkg, input, compiled, input.idempotency_key,QueryExecutionKind.SEMANTIC_QUERY,[],admission);
+    const snapshotDate = relationships ? relationships.sourceSnapshot : await this.resolveSnapshot(pkg);
+    const compiled = this.compiler.compileQuery(pkg, input, { snapshotDate, relationships });
+    const source = relationships ? {
+      ...pkg,
+      content_version: createHash("sha256").update(JSON.stringify([
+        pkg.content_version, ...relationships.targets.map(({ target }) => [target.table.id, target.content_version]),
+      ])).digest("hex"),
+    } : pkg;
+    return this.createAndSubmit(memberNo, source, input, compiled, input.idempotency_key,QueryExecutionKind.SEMANTIC_QUERY,[],admission);
+  }
+
+  async planRelationships(pkg: SemanticPackage, input: QueryRequest, tableIds: string[], versions: Record<string, string>): Promise<RelationshipQueryPlan | undefined> {
+    const needed = relatedFieldIds(pkg, input);
+    if (!needed.size) return;
+    if (!pkg.relationships.length)
+      throw new BadRequestException("分组或筛选字段不属于主表，且主表没有可用的已发布关联");
+
+    const allowed = new Set(tableIds);
+    const candidates = await Promise.all(pkg.relationships.filter((relation) => allowed.has(relation.targetTableId)).map(async (relationship) => {
+      const target = await this.packages.get(relationship.targetTableId);
+      const fields = target.fields.filter((field) => needed.has(field.id));
+      return { relationship, target, fields, snapshot: null as string | null };
+    }));
+    const targets = candidates.filter(({ fields }) => fields.length);
+    for (const { relationship, target, fields } of targets) {
+      if (!sameQueryProject(pkg, target) || !canJoinForMetrics(relationship))
+        throw new BadRequestException(`「${target.table.business_name}」需要同项目、N:1 或 1:1 的字段关联才能用于指标查询`);
+      if (versions[target.table.id] && versions[target.table.id] !== target.content_version)
+        throw new ConflictException(`「${target.table.business_name}」的正式语义已更新，请重新读取 Package 后确认口径`);
+      for (const field of fields) needed.delete(field.id);
+    }
+    if (needed.size) throw new BadRequestException("分组或筛选字段不在主表或当前已选的直接关联表中");
+    if (targets.length > 128) throw new BadRequestException("单次查询关联的右表过多，请缩小查询范围");
+
+    const columnIds = targets.flatMap(({ relationship }) => [
+      ...relationship.keys.flatMap((key) => [key.sourceColumnId, key.targetColumnId]),
+      ...(relationship.filters ?? []).map((filter) => filter.columnId),
+    ]);
+    const sources = new Map([pkg, ...targets.map((entry) => entry.target)].map((item) => [item.table.id, item]));
+    const rawColumns = await prisma.metaColumn.findMany({
+      where: { id: { in: columnIds }, metaTableId: { in: [...sources.keys()] }, status: "ACTIVE" },
+      select: { id: true, metaTableId: true, name: true, normalizedType: true, isPartition: true },
+    });
+    const columns = new Map(rawColumns.map((column) => [column.id, column]));
+    const partitionLists = new Map<string, Promise<string[]>>();
+    const listPartitions = (table: SemanticPackage) => {
+      const id = table.table.id;
+      let list = partitionLists.get(id);
+      if (!list) {
+        list = this.clientFor(table.source.id).then((client) => client.listPartitions(table.table.name, table.source.project));
+        partitionLists.set(id, list);
+      }
+      return list;
+    };
+    const partitionValues = new Map<string, string>();
+    const sourceSnapshot = pkg.table.query_config.storage === "FULL_SNAPSHOT"
+      ? await this.resolveSnapshot(pkg, await listPartitions(pkg)) : null;
+    await Promise.all(targets.map(async (entry) => {
+      const { target, relationship } = entry;
+      if (target.table.query_config.storage === "FULL_SNAPSHOT" && !usesExplicitTargetDate(relationship, target))
+        entry.snapshot = await this.resolveSnapshot(target, await listPartitions(target));
+      for (const filter of relationship.filters ?? []) {
+        if (filter.value.kind !== "PARTITION") continue;
+        const column = columns.get(filter.columnId);
+        const table = filter.table === "SOURCE" ? pkg : target;
+        if (!column?.isPartition || column.metaTableId !== table.table.id)
+          throw new BadRequestException("已发布关联的分区字段已经失效，请重新发布");
+        const values = (await listPartitions(table)).map((spec) => this.partitionValue(spec, column.name));
+        const candidates = values.filter((value): value is string => value !== null &&
+          (column.normalizedType !== "INTEGER" || /^-?\d+$/.test(value)));
+        if (!candidates.length) throw new BadRequestException(`「${table.table.business_name}」没有可用的 ${column.name} 分区`);
+        const aggregate = filter.value.aggregate;
+        const extremum = candidates.reduce((current, candidate) => {
+          const left = column.normalizedType === "INTEGER" ? BigInt(candidate) : candidate;
+          const right = column.normalizedType === "INTEGER" ? BigInt(current) : current;
+          return (aggregate === "MAX" ? left > right : left < right) ? candidate : current;
+        });
+        partitionValues.set(partitionKey(column.id, aggregate), extremum);
+      }
+    }));
+    return { targets, columns, partitionValues, sourceSnapshot };
   }
 
   async dimensionValues(memberNo: string, input: DimensionValuesRequest): Promise<QueryExecution> {
@@ -209,7 +290,7 @@ export class QueryExecutionService implements OnModuleInit, OnModuleDestroy {
     }
     try {
       const client = await this.clientFor(pkg.source.id,kind === QueryExecutionKind.DATA_QUERY ? AbortSignal.timeout(Math.max(1,created.submittedAt.getTime()+timeoutMs-Date.now())) : undefined);
-      const remoteInstanceId = await client.submitSql(compiled.sql, pkg.source.project, created.id);
+      const remoteInstanceId = await client.submitSql(compiled.sql, pkg.source.project, created.id, compiled.standardOuterJoin);
       if (kind === QueryExecutionKind.DATA_QUERY) {
         const updated = await prisma.queryExecution.updateMany({ where: { id: created.id, status: QueryExecutionStatus.PENDING }, data: { remoteInstanceId, status: QueryExecutionStatus.RUNNING, startedAt: new Date() } });
         if (!updated.count) await (await this.clientFor(pkg.source.id,AbortSignal.timeout(10000))).cancelInstance(remoteInstanceId,pkg.source.project);
@@ -265,15 +346,30 @@ export class QueryExecutionService implements OnModuleInit, OnModuleDestroy {
     const byteLength = Buffer.byteLength(raw, "utf8");
     const truncated = byteLength > resultByteLimit;
     const usable = truncated ? Buffer.from(raw, "utf8").subarray(0, resultByteLimit).toString("utf8") : raw;
-    const aliases = [...sql.matchAll(/AS\s+`([^`]+)`/gi)].map((match) => match[1]);
+    const joined = sql.startsWith("WITH atlas_base AS (\n") && sql.includes("\nFROM atlas_join_check g LEFT JOIN atlas_result r ON 1 = 1");
+    const selectedSql = joined ? sql.slice(sql.indexOf("\natlas_result AS (\n"), sql.indexOf("\nFROM atlas_joined\n")) : sql;
+    const aliases = [...selectedSql.matchAll(/AS\s+`([^`]+)`/gi)].map((match) => match[1]);
+    if (joined) aliases.push(joinGuardAlias);
     const parsedRows = parseDelimitedRows(usable);
+    if (joined && truncated && !usable.endsWith("\n")) parsedRows.pop();
     const header = parsedRows[0] ?? aliases;
     const skipHeader = header.length === aliases.length && header.every((value, index) => value.toLowerCase() === aliases[index].toLowerCase());
-    const hasSnapshot = aliases.at(-1) === "__snapshot_date";
-    const rawRows = parsedRows.slice(skipHeader ? 1 : 0, (skipHeader ? 1 : 0) + limit + 1).map((row) => row.map((value) => value === "NULL" || value === "\\N" ? null : value));
+    let rawRows = parsedRows.slice(skipHeader ? 1 : 0, (skipHeader ? 1 : 0) + limit + 1).map((row) => row.map((value) => value === "NULL" || value === "\\N" ? null : value));
+    if (joined) {
+      if (aliases.at(-2) !== joinRowAlias || !rawRows.length ||
+        rawRows.some((row) => row.length !== aliases.length || !/^\d+$/.test(row.at(-1) ?? "") ||
+          (row.at(-2) !== "1" && row.at(-2) !== null && row.at(-2) !== "")))
+        throw new BadRequestException("MaxCompute 未返回完整的表关联校验结果");
+      if (rawRows.some((row) => Number(row.at(-1)) !== 0))
+        throw new BadRequestException("已发布的表关联匹配到多条右表记录，指标可能重复计算。请核对关联键、基数和分区条件后再查询。");
+      rawRows = rawRows.filter((row) => row.at(-2) === "1").map((row) => row.slice(0, -2));
+    }
+    const visibleAliases = joined ? aliases.slice(0, -2) : aliases;
+    const dataHeader = joined ? header.slice(0, -2) : header;
+    const hasSnapshot = visibleAliases.at(-1) === "__snapshot_date";
     const snapshotDate = hasSnapshot && rawRows[0]?.at(-1) !== null && rawRows[0]?.at(-1) !== undefined ? String(rawRows[0].at(-1)) : null;
     const rows = hasSnapshot ? rawRows.map((row) => row.slice(0, -1)) : rawRows;
-    const visibleHeader = hasSnapshot ? header.slice(0, -1) : header;
+    const visibleHeader = hasSnapshot ? dataHeader.slice(0, -1) : dataHeader;
     const resultColumns = columns.length === visibleHeader.length ? columns : visibleHeader.map((name) => ({ id: null, name, type: "STRING", unit: null }));
     return { result: { columns: resultColumns, rows: rows.slice(0, limit), truncated: truncated || rows.length > limit, result_bytes: byteLength }, snapshotDate };
   }
@@ -289,13 +385,12 @@ export class QueryExecutionService implements OnModuleInit, OnModuleDestroy {
     const limit = Number((request as { limit?: unknown }).limit);
     return Number.isInteger(limit) && limit > 0 && limit <= maxRows ? limit : maxRows;
   }
-  async resolveSnapshot(pkg: Awaited<ReturnType<PackageService["get"]>>) {
+  async resolveSnapshot(pkg: Awaited<ReturnType<PackageService["get"]>>, availablePartitions?: string[]) {
     if (pkg.table.query_config.storage !== "FULL_SNAPSHOT") return null;
     const fieldId = pkg.table.query_config.default_stat_date.field_id;
     const field = fieldId ? pkg.fields.find((item) => item.id === fieldId) : undefined;
     if (!field?.is_partition) throw new BadRequestException("全量快照表需要把默认统计日期配置为有效分区字段");
-    const client = await this.clientFor(pkg.source.id);
-    const partitions = await client.listPartitions(pkg.table.name, pkg.source.project);
+    const partitions = availablePartitions ?? await (await this.clientFor(pkg.source.id)).listPartitions(pkg.table.name, pkg.source.project);
     const candidates = partitions.map((spec) => this.partitionValue(spec, field.column)).filter((value): value is string => Boolean(value)).map((value) => ({ value, date: this.parseSnapshotDate(value, field.normalized_type, pkg.table.query_config.default_stat_date.format) })).filter((item): item is { value: string; date: number } => item.date !== null).sort((left, right) => right.date - left.date || right.value.localeCompare(left.value));
     if (!candidates.length) throw new BadRequestException(`未找到可解析的 ${field.name} 快照分区`);
     return candidates[0].value;

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, Req, Res } from "@nestjs/common";
 import type { Response } from "express";
-import type { DataQueryRequest, DataDimensionValuesRequest } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { DataQueryRequest, DataDimensionValuesRequest } from "@flarex/types" with { "resolution-mode": "import" };
 import type { AuthRequest } from "../auth/auth.types";
 import { requestMemberNo } from "../auth/member-no";
 import { DataQueryService } from "./data-query.service";

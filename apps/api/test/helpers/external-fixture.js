@@ -1,6 +1,6 @@
 const { Test } = require("@nestjs/testing"), { APP_GUARD, APP_FILTER } = require("@nestjs/core");
 const { createHash } = require("node:crypto");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { AuthService } = require("../../dist/auth/auth.service"), { AuthGuard } = require("../../dist/auth/auth.guard"), { HazeAuthService } = require("../../dist/auth/haze-auth.service");
 const { CredentialCryptoService } = require("../../dist/datasource/credential-crypto.service");
 const { ExternalApiController } = require("../../dist/external-api/external-api.controller"), { ExternalDataService } = require("../../dist/external-api/external-data.service"), { ExternalContractService } = require("../../dist/external-api/external-contract.service");
@@ -55,7 +55,7 @@ async function createExternalFixture() {
     const response = await nativeFetch(base + "/api/external/v1" + route, { method, headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { response, body: await response.json() };
   };
-  return { app, request, rows, calls, keys, state, pkg, base, cookie: "eureka_atlas_session=" + cookieSecret, contracts: app.get(ExternalContractService), queries, submissions: () => submissions,
+  return { app, request, rows, calls, keys, state, pkg, base, cookie: "flarex_session=" + cookieSecret, contracts: app.get(ExternalContractService), queries, submissions: () => submissions,
     async close() { await app.close(); Object.assign(prisma, { queryExecution: originals.queryExecution, authSession: originals.authSession }); global.fetch = originals.fetch; for (const [name, value] of Object.entries(env)) if (value === undefined) delete process.env[name]; else process.env[name] = value; },
   };
 }

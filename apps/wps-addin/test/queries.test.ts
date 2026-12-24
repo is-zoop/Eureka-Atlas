@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { IncomingMessage } from "node:http";
-import type { DataQueryExecution, DataQueryResultPage } from "@eureka-atlas/types";
+import type { DataQueryExecution, DataQueryResultPage } from "@flarex/types";
 import { api, ApiError, type Api } from "../src/lib/api.ts";
 import { cancelQuery, shouldResume, readPending, storePending, submitSaved, waitForResult, readResultPages, pause } from "../src/lib/queries.ts";
-import { validateLocalRequest, atlasProxy } from "../local-proxy.ts";
+import { validateLocalRequest, flarexProxy } from "../local-proxy.ts";
 
 const result = (count = 0): DataQueryExecution => ({ id: "execution", status: "SUCCEEDED", row_count: count, columns: [{ id: "field", name: "金额", type: "decimal", unit: null }], expires_at: new Date(Date.now() + 86400000).toISOString() } as DataQueryExecution);
 const mockApi = (handler: (path: string, options?: RequestInit) => unknown): Api => async <T>(path: string, options?: RequestInit) => await handler(path, options) as T;
@@ -64,7 +64,7 @@ test("pending execution metadata is account scoped and excludes results and cred
   storePending(storage, { member: "A", savedId: "saved-A", queryId: "query-A" });
   assert.equal(readPending(storage, "B"), null);
   assert.equal(readPending(storage, "A")?.queryId, "query-A");
-  data.set("atlas-wps:pending:B", data.get("atlas-wps:pending:A")!);
+  data.set("flarex-wps:pending:B", data.get("flarex-wps:pending:A")!);
   assert.equal(readPending(storage, "B"), null);
   assert.ok(![...data.values()].join().includes("token"));
 });
@@ -117,7 +117,7 @@ test("local API proxy rejects CSRF, absent write origins, foreign hosts and DNS 
   assert.equal(validateLocalRequest(request({ host: "localhost:3889", origin: "http://localhost:3889" })), true);
   assert.equal(validateLocalRequest(request({ host: "127.0.0.1:3889" }, "GET")), true);
   for (const headers of [{ host: "127.0.0.1:3889" }, { host: "evil.test:3889", origin: "http://evil.test:3889" }, { host: "127.0.0.1:3889", origin: "https://evil.test" }, { host: "127.0.0.1:3889", origin: "http://127.0.0.1:3889", "sec-fetch-site": "cross-site" }]) assert.equal(validateLocalRequest(request(headers)), false);
-  assert.equal(atlasProxy["/api"].target, "http://127.0.0.1:3001");
+  assert.equal(flarexProxy["/api"].target, "http://127.0.0.1:3001");
 });
 test("API keeps auth in cookies and distinguishes outages from authentication errors", async context => {
   let calls = 0;

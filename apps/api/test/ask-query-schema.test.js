@@ -20,7 +20,7 @@ test("real search tool accepts only true domains of scoped tables, not platform 
 });
 
 test("search execution rechecks fresh scoped domains after metadata changes", async () => {
-  const { prisma } = require("@eureka-atlas/database");
+  const { prisma } = require("@flarex/database");
   const { Type } = await import("typebox");
   const old = prisma.askRun.findUniqueOrThrow;
   const oldFind = prisma.askRun.findUnique;

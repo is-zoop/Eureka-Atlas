@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards, UseInterceptors } from "@nestjs/common";
-import type { ExternalDimensionValuesRequest, ExternalQueryRequest, SemanticSearchRequest } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { ExternalDimensionValuesRequest, ExternalQueryRequest, SemanticSearchRequest } from "@flarex/types" with { "resolution-mode": "import" };
 import { ExternalApi } from "../auth/external-api.decorator";
 import { RequirePermission } from "../auth/permission.decorator";
 import type { AuthRequest } from "../auth/auth.types";

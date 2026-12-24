@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Post, Req } from "@nestjs/common";
-import type { DimensionValuesRequest, QueryRequest } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { DimensionValuesRequest, QueryRequest } from "@flarex/types" with { "resolution-mode": "import" };
 import { QueryExecutionService } from "./query-execution.service";
 
 import type { AuthRequest } from "../auth/auth.types";

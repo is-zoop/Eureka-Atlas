@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { AssetStatus, Prisma, prisma } from "@eureka-atlas/database";
+import { AssetStatus, Prisma, prisma } from "@flarex/database";
 import { buildSemanticPackage, type PackageBuildSource } from "./builder/semantic-package.builder";
 
 type Tx = Prisma.TransactionClient;

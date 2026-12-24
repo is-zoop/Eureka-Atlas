@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { SemanticSelectableTable } from "@eureka-atlas/types";
+import type { SemanticSelectableTable } from "@flarex/types";
 import { PageHeader } from "@/components/common/page-header";
 import { SemanticTableSelector } from "@/components/semantic/semantic-table-selector";
 import { Button } from "@/components/ui/button";

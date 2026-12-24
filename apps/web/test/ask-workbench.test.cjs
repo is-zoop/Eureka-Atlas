@@ -101,7 +101,7 @@ function find(tree, predicate) {
 }
 const sessionItem = (tree, id) => find(tree, (item) => item.type === "SessionListItem" && item.props.session.id === id);
 const header = (tree) => find(tree, (item) => item.type === "h1").props.children;
-const sendButton = (tree) => find(tree, (item) => item.type === "Button" && item.props.children?.includes("发送"));
+const sendButton = (tree) => find(tree, (item) => item.type === "Button" && (Array.isArray(item.props.children) || typeof item.props.children === "string") && item.props.children.includes("发送"));
 
 function fixture({ sessionRefresh } = {}) {
   const sessions = [emptySession("first"), emptySession("second", "其他会话")];
@@ -326,7 +326,7 @@ test("explicit conversation links load even outside the first history page", asy
   const view = mountWorkbench(api, { initialSessionId: "older", memberNo: "A" }); await flush();
   assert.equal(header(view.render()), "旧的个人会话");
   assert.ok(sessionItem(view.render(), "older"));
-  assert.deepEqual(view.storageKeys, ["atlas.ask.last-session:A"]);
+  assert.deepEqual(view.storageKeys, ["flarex.ask.last-session:A"]);
   assert.equal(calls.includes("/ask/sessions/first"), false);
 });
 
@@ -352,7 +352,7 @@ test("last-session memory is namespaced and unmount closes streams and discards 
   const data = fixture();
   const view = mountWorkbench(data.api, { memberNo: "B" }); await flush();
   await sendButton(await enterQuestion(view)).props.onClick(); await flush(); view.render();
-  assert.ok(view.storageKeys.every(key => key === "atlas.ask.last-session:B"));
+  assert.ok(view.storageKeys.every(key => key === "flarex.ask.last-session:B"));
   view.unmount();
   assert.ok(view.streams.every(stream => stream.closed));
 

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { CredentialCryptoService } = require("../dist/datasource/credential-crypto.service");
 const { OAuthCredentialStore } = require("../dist/model-config/oauth-credential-store");
 const { SubscriptionModelsStore } = require("../dist/model-config/subscription-models-store");

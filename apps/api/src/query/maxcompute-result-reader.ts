@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { TextDecoder } from "node:util";
 import type { Readable } from "node:stream";
 import { resolve } from "node:path";
-import type { QueryResult } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { QueryResult } from "@flarex/types" with { "resolution-mode": "import" };
 
 export type ReaderJob = {endpoint:string;project:string;accessKey:string;secretKey:string;instanceId:string};
 async function* lines(stream: Readable) {

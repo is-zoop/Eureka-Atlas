@@ -1,4 +1,4 @@
-import type { ExternalApiOperation } from "@eureka-atlas/types";
+import type { ExternalApiOperation } from "@flarex/types";
 
 export type ApiTestResult = { status: number; elapsed_ms: number; body: unknown; request_id: string | null; retry_after: string | null };
 export function externalPath(operation: Pick<ExternalApiOperation, "path">, params: Record<string, string>) {
@@ -10,7 +10,7 @@ export function externalPath(operation: Pick<ExternalApiOperation, "path">, para
   });
 }
 export async function callExternalApi(path: string, method: "GET" | "POST", credential: string, body: unknown, signal: AbortSignal): Promise<ApiTestResult> {
-  if (!path.startsWith("/api/external/v1/") || /[?#\\]/.test(path) || new URL(path, "https://atlas.invalid").pathname !== path) throw new Error("开放接口地址无效。");
+  if (!path.startsWith("/api/external/v1/") || /[?#\\]/.test(path) || new URL(path, "https://flarex.invalid").pathname !== path) throw new Error("开放接口地址无效。");
   const key = credential.trim();
   if (!/^[A-Za-z0-9_-]{1,256}$/.test(key)) throw new Error("请填写 Haze 个人凭证，不需要添加 Bearer 前缀。");
   const started = performance.now();

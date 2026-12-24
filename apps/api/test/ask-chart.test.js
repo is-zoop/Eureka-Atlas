@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { validateCharts, finalCharts } = require("../dist/ask/ask-chart");
 const { AskRunService } = require("../dist/ask/ask-run.service");
 const { buildAskSystemPrompt } = require("../dist/ask/ask-prompt");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 
 const saved = (rows = [["20260901", "123.4567890123456789"], ["20260902", null]]) => ({
   query_id: "q", query_definition: { metric_ids: ["gmv"], dimension_ids: ["date"] },

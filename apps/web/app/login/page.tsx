@@ -1,14 +1,14 @@
 import Image from "next/image";
-import { Compass } from "lucide-react";
 import { LoginForm } from "@/components/auth/login-form";
+import { FlareXMark } from "@/components/brand/flarex-mark";
 import loginIllustration from "@/public/images/login-knowledge-map.png";
 import styles from "@/components/auth/login.module.css";
 
 export default function LoginPage() {
   return (
     <main className={styles.page}>
-      <section className={styles.brandPanel} aria-label="Eureka Atlas 数据探索">
-        <div className={styles.brand}><Compass strokeWidth={1.5} /><span>Eureka Atlas</span></div>
+      <section className={styles.brandPanel} aria-label="FlareX 数据探索">
+        <div className={styles.brand}><FlareXMark className="h-7 w-7 shrink-0" /><span>FlareX</span></div>
         <div className={styles.artwork}>
           <Image src={loginIllustration} alt="四位同事围绕电脑和数据图表协作讨论的黑白手绘插画" fill priority sizes="(min-width: 768px) 50vw, 100vw" className="object-contain" />
         </div>
@@ -19,9 +19,9 @@ export default function LoginPage() {
         </div>
       </section>
       <section className={styles.formPanel}>
-        <div className={`${styles.brand} ${styles.mobileBrand}`}><Compass />Eureka Atlas</div>
+        <div className={`${styles.brand} ${styles.mobileBrand}`}><FlareXMark className="h-7 w-7 shrink-0" /><span>FlareX</span></div>
         <div className={styles.formContainer}><LoginForm /></div>
-        <p className={styles.footer}>Eureka Atlas · 数据语义治理平台</p>
+        <p className={styles.footer}>FlareX · 数据语义治理平台</p>
       </section>
     </main>
   );

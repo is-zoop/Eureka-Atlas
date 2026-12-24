@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   CircleAlert,
@@ -37,6 +37,7 @@ import { Table, TableCell, TableHead } from "@/components/ui/table";
 import { Progress } from "@/components/ui/progress";
 import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/lib/api";
+import { ImportTablesDialog } from "./import-tables-dialog";
 
 type Type =
   | "MAXCOMPUTE"
@@ -176,6 +177,18 @@ const displaySpace = (source: Source) =>
   source.selectedSpaces.length
     ? `${source.selectedSpaces.slice(0, 2).map((space) => space.name).join("、")}${source.selectedSpaces.length > 2 ? ` 等 ${source.selectedSpaces.length} 个` : ""}`
     : "未选择";
+const syncSpaceOrder: Record<SyncSpace["syncStatus"], number> = {
+  SUCCEEDED: 0,
+  PARTIAL_FAILED: 1,
+  RUNNING: 2,
+  FAILED: 3,
+  IDLE: 4,
+};
+const sortSyncSpaces = (spaces: SyncSpace[]) =>
+  [...spaces].sort(
+    (left, right) =>
+      syncSpaceOrder[left.syncStatus] - syncSpaceOrder[right.syncStatus],
+  );
 
 function SourceIcon({ type }: { type: Type }) {
   return (
@@ -269,7 +282,7 @@ export default function SourcesPage() {
               source.syncStatus === "SUCCEEDED"
                 ? `“${source.name}”同步完成：同步 ${source.syncSyncedTables} 张，跳过 ${source.syncSkippedTables} 张。`
                 : source.syncStatus === "PARTIAL_FAILED"
-                  ? `“${source.name}”同步部分完成：失败 ${source.syncFailedTables} 张，请查看行内错误摘要。`
+                  ? `“${source.name}”同步部分完成：${source.syncError ?? "请查看行内错误摘要。"}`
                   : `“${source.name}”同步失败：${source.syncError ?? "请检查连接配置后重试。"}`,
             tone:
               source.syncStatus === "SUCCEEDED"
@@ -300,9 +313,16 @@ export default function SourcesPage() {
   useEffect(() => {
     if (!syncSource) return;
     const latest = sources.find((source) => source.id === syncSource.id);
-    if (latest && latest.syncStatus !== syncSource.syncStatus)
+    if (latest && latest.syncStatus !== syncSource.syncStatus) {
+      const finished = syncSource.syncStatus === "RUNNING" && latest.syncStatus !== "RUNNING";
       setSyncSource(latest);
-  }, [sources, syncSource]);
+      if (finished && syncOpen) {
+        void api<SyncSpace[]>(`/datasources/${latest.id}/spaces`)
+          .then(setSyncSpaces)
+          .catch(() => undefined);
+      }
+    }
+  }, [sources, syncOpen, syncSource]);
   useEffect(() => {
     if (!message) return;
     const timer = window.setTimeout(() => setMessage(null), 3000);
@@ -509,6 +529,7 @@ export default function SourcesPage() {
     }, 2000);
     return () => window.clearInterval(timer);
   }, [syncOpen, syncSource]);
+  const orderedSyncSpaces = useMemo(() => sortSyncSpaces(syncSpaces), [syncSpaces]);
   const type = form.type;
   return (
     <main className="space-y-4">
@@ -1060,45 +1081,57 @@ export default function SourcesPage() {
               </div>
             </div>
             <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200">
-              {refreshingSpaces && !syncSpaces.length ? (
+              {refreshingSpaces && !orderedSyncSpaces.length ? (
                 <p className="p-5 text-sm text-slate-500">正在测试连接并读取数据空间…</p>
-              ) : syncSpaces.length ? (
-                syncSpaces.map((space) => {
+              ) : orderedSyncSpaces.length ? (
+                orderedSyncSpaces.map((space) => {
                   const running = space.syncStatus === "RUNNING";
-                  const progress = space.syncTotalTables
-                    ? (space.syncProcessedTables / space.syncTotalTables) * 100
-                    : running
-                      ? 8
-                      : 0;
+                  const statusText = running ? "正在同步" : space.syncStatus === "SUCCEEDED" ? "同步完成" : space.syncStatus === "PARTIAL_FAILED" ? "部分完成" : "同步失败";
+                  const resultCounts = [
+                    `已同步 ${space.syncSyncedTables} 张`,
+                    space.syncSkippedTables ? `跳过 ${space.syncSkippedTables} 张` : "",
+                    space.syncFailedTables ? `失败 ${space.syncFailedTables} 张` : "",
+                  ].filter(Boolean).join(" · ");
                   return (
-                    <label key={space.id || `${space.catalog}:${space.schema}`} className="flex cursor-pointer items-start gap-3 border-b border-slate-200/80 p-3 last:border-b-0 hover:bg-slate-50">
-                      <Checkbox
-                        checked={space.selected}
-                        disabled={syncSource?.syncStatus === "RUNNING"}
-                        onCheckedChange={(checked) =>
-                          setSyncSpaces((items) =>
-                            items.map((item) => item.id === space.id ? { ...item, selected: checked === true } : item),
-                          )
-                        }
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2 text-sm font-medium text-slate-800">
-                          <Database className="h-4 w-4 shrink-0 text-slate-400" />
-                          <span className="truncate">{space.name}</span>
-                        </span>
-                        {space.description && <span className="block text-xs text-slate-500">{space.description}</span>}
-                        {(running || space.syncStatus !== "IDLE") && (
-                          <span className="mt-2 block space-y-1">
-                            <span className="flex justify-between text-xs text-slate-500">
-                              <span>{running ? "正在同步" : space.syncStatus === "SUCCEEDED" ? "同步完成" : space.syncStatus === "PARTIAL_FAILED" ? "部分完成" : "同步失败"}</span>
-                              <span>{space.syncProcessedTables} / {space.syncTotalTables || "-"}</span>
+                    <div key={space.id} className="border-b border-slate-200/80 px-3 py-2.5 last:border-b-0 hover:bg-slate-50">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-sm font-medium text-slate-800">
+                          <Checkbox
+                            checked={space.selected}
+                            disabled={syncSource?.syncStatus === "RUNNING"}
+                            onCheckedChange={(checked) =>
+                              setSyncSpaces((items) =>
+                                items.map((item) => item.id === space.id ? { ...item, selected: checked === true } : item),
+                              )
+                            }
+                          />
+                          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="flex min-w-0 max-w-full items-center gap-2">
+                              <Database className="size-4 shrink-0 text-slate-400" />
+                              <span className="truncate">{space.name}</span>
                             </span>
-                            <Progress value={progress} />
-                            {space.syncError && <span className="block text-xs text-rose-600">{space.syncError}</span>}
+                            {space.syncStatus !== "IDLE" && (
+                              <span className="text-xs font-normal text-slate-500">
+                                {statusText} · {running ? `${space.syncProcessedTables} / ${space.syncTotalTables || "-"}` : resultCounts}
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                    </label>
+                        </label>
+                        {syncSource && <ImportTablesDialog
+                          spaceId={space.id}
+                          spaceName={space.name}
+                          sourceName={syncSource.name}
+                          disabled={startingSync || syncSource.syncStatus === "RUNNING"}
+                        />}
+                      </div>
+                      {(space.description || running || space.syncError) && (
+                        <div className="ml-7 mt-1 space-y-1">
+                          {space.description && <p className="text-xs text-slate-500">{space.description}</p>}
+                          {running && <Progress value={space.syncTotalTables ? (space.syncProcessedTables / space.syncTotalTables) * 100 : 8} />}
+                          {space.syncError && <p className="text-xs text-rose-600">{space.syncError}</p>}
+                        </div>
+                      )}
+                    </div>
                   );
                 })
               ) : (

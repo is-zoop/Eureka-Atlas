@@ -1,4 +1,4 @@
-import { StandardDataType } from "@eureka-atlas/database";
+import { StandardDataType } from "@flarex/database";
 
 export type DataSpace = { name: string; catalog: string; schema: string; description?: string };
 export type RemoteColumn = {
@@ -16,10 +16,21 @@ export type RemoteColumn = {
 };
 export type RemoteTable = { name: string; type: string; comment?: string; updatedAt?: Date; columns: RemoteColumn[] };
 export type RemoteTableSummary = { name: string; updatedAt?: Date };
+
+export function storageBytes(value: unknown): bigint | undefined {
+  if (typeof value === "number" && Number.isSafeInteger(value)) value = BigInt(value);
+  if (typeof value === "string" && /^\d+$/.test(value)) value = BigInt(value);
+  if (typeof value === "bigint" && value >= 0n && value <= 9_223_372_036_854_775_807n) return value;
+  return undefined;
+}
+
+export class StorageStatisticsUnavailable extends Error {}
+
 export type SourceAdapter = {
   testConnection(): Promise<void>;
   listNamespaces(): Promise<DataSpace[]>;
   listTables(space: DataSpace): Promise<RemoteTableSummary[]>;
+  listTableStorage(space: DataSpace): Promise<Map<string, bigint>>;
   getTableMetadata(space: DataSpace, name: string): Promise<RemoteTable>;
 };
 

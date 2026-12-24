@@ -56,9 +56,9 @@ export function MultiCombobox({
         <ChevronDown className="h-4 w-4 text-slate-400" />
       </Button>
       {open && (
-        <div className="absolute left-0 top-[calc(100%+4px)] z-50 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+        <div className="absolute left-0 top-[calc(100%+4px)] z-50 max-h-60 w-full overflow-auto rounded-[8px] border border-[var(--ea-border-default)] bg-white p-1 shadow-[var(--ea-shadow-float)]">
           {options.length === 0 ? (
-            <p className="px-2 py-6 text-center text-[13px] text-slate-500">
+            <p className="px-2 py-6 text-center text-sm text-[var(--ea-ink-muted)]">
               未找到匹配选项
             </p>
           ) : options.map((option) => {
@@ -66,7 +66,7 @@ export function MultiCombobox({
             return (
               <label
                 key={option.value}
-                className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-slate-700 hover:bg-slate-100"
+                className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-bg-hover)]"
               >
                 <Checkbox
                   checked={selected}

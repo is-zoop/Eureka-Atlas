@@ -1,7 +1,7 @@
 require("dotenv").config({ path: require("node:path").resolve(__dirname, "../../../.env") });
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { AskRunService } = require("../dist/ask/ask-run.service");
 
 test("database restores chart specs and archived data without live query or metadata dependencies", async () => {

@@ -9,7 +9,9 @@ function fixture(relative, component, props = {}, overrides = {}) {
   const slots = [], deps = [], pending = [], cleanups = [], calls = [], replies = [];
   let cursor = 0, effect = 0;
   const react = {
+    Fragment: "Fragment",
     useState(initial) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial; return [slots[index], value => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }]; },
+    useMemo(fn) { return fn(); },
     useRef(initial) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
     useEffect(fn, next) { const index = effect++; if (!deps[index] || next.some((v, i) => v !== deps[index][i])) { deps[index] = next; pending.push(() => { cleanups[index]?.(); cleanups[index] = fn(); }); } },
   };
@@ -17,7 +19,7 @@ function fixture(relative, component, props = {}, overrides = {}) {
   const mod = { exports: {} };
   const localRequire = name => {
     if (name === "react") return react;
-    if (name === "react/jsx-runtime") return require(name);
+    if (name === "react/jsx-runtime" || name.startsWith("@codemirror/") || name.startsWith("@lezer/")) return require(name);
     if (name === "next/link") return { __esModule: true, default: "Link" };
     if (name === "@/lib/api") return { api: async () => catalog };
     if (name === "@/lib/external-api") return {
@@ -62,9 +64,9 @@ test("API center places the download action in the header and all general guidan
   const help = nodes(header.props.help), content = help.find(node => node.type === "TooltipContent");
   assert.equal(help.find(node => node.type === "TooltipTrigger").props.asChild, true);
   assert.equal(content.props.side, "bottom"); assert.equal(content.props.align, "start");
-  for (const detail of ["个人凭证", "Atlas External API · v1", catalog.authentication, "搜索 → 读取语义 → 查询", "5000", "5 MiB", "24 小时", "MaxCompute"]) assert.ok(text(content).includes(detail), detail);
+  for (const detail of ["个人凭证", "FlareX External API · v1", catalog.authentication, "搜索 → 读取语义 → 查询", "5000", "5 MiB", "24 小时", "MaxCompute"]) assert.ok(text(content).includes(detail), detail);
   const download = nodes(header.props.actions).find(node => node.type === "a");
-  assert.equal(download.props.href, "/api/api-center/openapi"); assert.equal(download.props.download, "atlas-openapi.json");
+  assert.equal(download.props.href, "/api/api-center/openapi"); assert.equal(download.props.download, "flarex-openapi.json");
   assert.equal(nodes(tree).some(node => node.type === "a" && node.props.href === download.props.href), false);
   assert.equal(text(tree).includes(catalog.authentication), false);
   f.unmount();
@@ -73,7 +75,7 @@ test("API center places the download action in the header and all general guidan
 test("API directory and detail are separate bounded keyboard-accessible scrolling regions", async () => {
   const f = fixture("../components/api-center/api-center.tsx", "ApiCenter");
   f.render(); await f.flush(); const tree = f.render();
-  assert.ok(tree.props.className.includes("lg:h-[calc(100dvh-105px)]"));
+  assert.ok(tree.props.className.includes("lg:h-[calc(100dvh-32px)]"));
   const nav = nodes(tree).find(node => node.type === "nav" && node.props["aria-label"] === "开放接口列表");
   const detail = nodes(tree).find(node => node.type === "Card" && node.props["aria-label"] === "API 详情");
   for (const pane of [nav, detail]) {
@@ -150,4 +152,23 @@ test("credential changes and unmount abort stale calls and discard old-account r
   f.props.credential = "haze_B_key"; f.render(); await f.flush(); finish(reply()); await f.flush();
   assert.equal(f.calls[0][4].aborted, true); assert.equal(nodes(f.render()).some(node => node.type === "ApiJson"), false);
   f.unmount();
+});
+
+test("API JSON and cURL examples render monospace syntax-highlighted spans without altering text", () => {
+  const jsonFixture = fixture("../components/api-center/api-reference.tsx", "ApiJson", { value: { name: "销售额", page: 1, active: true, note: null } });
+  const jsonTree = jsonFixture.render();
+  const jsonPre = nodes(jsonTree).find(node => node.type === "pre");
+  assert.ok(jsonPre.props.className.includes("font-mono"));
+  assert.deepEqual(JSON.parse(text(jsonPre)), { name: "销售额", page: 1, active: true, note: null });
+  const jsonClasses = new Set(nodes(jsonPre).filter(node => node.type === "span").map(node => node.props.className));
+  for (const cls of ["text-[#0f52ba]", "text-[#0f766e]", "text-[#c2410c]", "text-[#7c3aed]", "text-[#dc2626]"]) {
+    assert.ok(jsonClasses.has(cls), `expected JSON highlight class ${cls}`);
+  }
+
+  const refFixture = fixture("../components/api-center/api-reference.tsx", "ApiReference", { operation: { ...operation, success_status: 200 } });
+  const refTree = refFixture.render();
+  const curlPre = nodes(refTree).filter(node => node.type === "pre").at(-1);
+  assert.ok(curlPre.props.className.includes("font-mono"));
+  assert.ok(text(curlPre).includes("Authorization: Bearer <HAZE_PERSONAL_CREDENTIAL>"));
+  assert.ok(nodes(curlPre).some(node => node.type === "span" && text(node) === "<HAZE_PERSONAL_CREDENTIAL>" && node.props.className.includes("text-[#b45309]")));
 });

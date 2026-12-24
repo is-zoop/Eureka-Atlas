@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { DataQueryExecution, DataQueryResultPage } from "@eureka-atlas/types";
+import type { DataQueryExecution, DataQueryResultPage } from "@flarex/types";
 import { appendPage, beginImport, captureTarget, discardImport, finishImport, readBinding, rectangle, type Application, type Range, type Workbook, type Worksheet } from "../src/lib/workbook.ts";
 
 class MockSheet implements Worksheet {
@@ -92,7 +92,7 @@ test("empty result writes headers, clears old data and retains binding", () => {
   const sheet = f.workbook.Worksheets.Item(first.s) as MockSheet;
   assert.equal(sheet.cells.get("1,1"), "字段0"); assert.equal(sheet.cells.get("2,1"), null);
 });
-test("partial read cancellation only removes Atlas staging sheet and leaves old results intact", () => {
+test("partial read cancellation only removes FlareX staging sheet and leaves old results intact", () => {
   const f = fixture(); const first = finishImport(f.app, f.stage([["旧数据"]]), "销售");
   const stage = f.stage([["未完成数据"]]); discardImport(f.app, stage);
   assert.equal((f.workbook.Worksheets.Item(first.s) as MockSheet).cells.get("2,1"), "旧数据");
@@ -139,7 +139,7 @@ test("multiple imports avoid sheet name collisions and validate range limits", (
 });
 
 test("refresh renames a previously prefixed sheet and keeps unrelated same-name sheets intact", () => {
-  const f = fixture(); const first = finishImport(f.app, f.stage([["旧数据"]]), "Atlas_销售查询");
+  const f = fixture(); const first = finishImport(f.app, f.stage([["旧数据"]]), "FlareX_销售查询");
   const original = f.workbook.Worksheets.Item(first.s) as MockSheet;
   const other = new MockSheet("销售查询"); other.cells.set("1,1", "不能覆盖"); f.sheets.push(other);
   const binding = finishImport(f.app, f.stage([["新数据"]]), "销售查询");
@@ -149,7 +149,7 @@ test("refresh renames a previously prefixed sheet and keeps unrelated same-name 
 });
 
 test("binding write failure restores the original sheet name, data and metadata", () => {
-  const f = fixture(); const first = finishImport(f.app, f.stage([["旧数据"]]), "Atlas_销售查询");
+  const f = fixture(); const first = finishImport(f.app, f.stage([["旧数据"]]), "FlareX_销售查询");
   const original = f.workbook.Worksheets.Item(first.s) as MockSheet; const stage = f.stage([["新数据"]]);
   let stored = f.properties[0].Value; let failOnce = true;
   Object.defineProperty(f.properties[0], "Value", {

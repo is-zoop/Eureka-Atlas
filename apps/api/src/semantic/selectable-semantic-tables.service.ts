@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { AssetStatus, prisma } from "@eureka-atlas/database";
-import type { SemanticSelectableTable, SemanticSelectableTableGroup, SemanticSelectableTablesResponse } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import { AssetStatus, prisma } from "@flarex/database";
+import type { SemanticSelectableTable, SemanticSelectableTableGroup, SemanticSelectableTablesResponse } from "@flarex/types" with { "resolution-mode": "import" };
 const compare = (a: string, b: string) => a.localeCompare(b, "zh-CN");
 @Injectable()
 export class SelectableSemanticTablesService {

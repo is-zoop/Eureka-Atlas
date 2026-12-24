@@ -1,4 +1,4 @@
-import type { AuthUser, DataQueryExecution } from '@eureka-atlas/types';
+import type { AuthUser, DataQueryExecution } from '@flarex/types';
 import { ApiError, type Api } from './api.ts';
 import { submitSaved, waitForResult, readResultPages } from './queries.ts';
 import { beginImport, appendPage, captureTarget, discardImport, finishImport, loadedQueries, rectangle, type Application, type Binding, type StagedImport } from './workbook.ts';

@@ -20,8 +20,8 @@ export function loginDestination(location: Pick<Location, "search">) {
   const value = new URLSearchParams(location.search).get("returnTo");
   if (!value || !value.startsWith("/") || value.includes("\\")) return "/";
   try {
-    const url = new URL(value, "http://eureka.local");
-    if (url.origin !== "http://eureka.local") return "/";
+    const url = new URL(value, "http://flarex.local");
+    if (url.origin !== "http://flarex.local") return "/";
     return returnPath(url.pathname, url.search);
   } catch {
     return "/";

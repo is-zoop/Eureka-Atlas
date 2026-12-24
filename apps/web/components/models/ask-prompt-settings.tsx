@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CircleHelp, RefreshCw, RotateCcw, Save } from "lucide-react";
+import { RefreshCw, RotateCcw, Save } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 
@@ -40,21 +41,59 @@ export function AskPromptSettings() {
     finally { setWorking(false); }
   };
 
-  return <section className="mx-auto w-full max-w-5xl p-8">
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-1">
-        <h2 className="text-lg font-semibold">智能问数系统提示词</h2>
-        <Dialog>
-          <DialogTrigger asChild><Button type="button" variant="ghost" size="icon-sm" aria-label="查看提示词说明"><CircleHelp className="size-4 text-slate-400" /></Button></DialogTrigger>
-          <DialogContent className="max-w-md"><DialogHeader><DialogTitle>提示词说明</DialogTitle><DialogDescription className="pt-2 leading-6">{"{{current_date}}"} 为运行日期，{"{{table_count}}"} 为本轮已选表数量，由服务端在运行时填入；数据范围和查询校验由后端执行。</DialogDescription></DialogHeader></DialogContent>
-        </Dialog>
+  return (
+    <Card className="rounded-[8px] border-[var(--ea-border-default)] shadow-none">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ea-border-subtle)] px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold text-[var(--ea-ink-primary)]">智能问数系统提示词</h2>
+          {setting && (
+            <Badge className={setting.customized ? "border-[#f5dbb0] bg-[#fef7ea] text-[#9a5b13]" : "border-[var(--ea-border-default)] bg-[var(--ea-bg-subtle)] text-[var(--ea-ink-muted)]"}>
+              {setting.customized ? "已自定义" : "使用默认"}
+            </Badge>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <Button type="button" size="sm" variant="outline" className="h-8 text-xs" disabled={working || !setting?.customized} onClick={() => void reset()}>
+            <RotateCcw className="size-3.5" />
+            恢复默认
+          </Button>
+          <Button type="button" size="sm" className="h-8 text-xs" disabled={working || !setting || !prompt.trim()} onClick={() => void save()}>
+            <Save className="size-3.5" />
+            保存提示词
+          </Button>
+        </div>
       </div>
-      <div className="flex gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={working || !setting?.customized} onClick={() => void reset()}><RotateCcw className="size-4" />恢复默认</Button>
-        <Button type="button" size="sm" disabled={working || !setting || !prompt.trim()} onClick={() => void save()}><Save className="size-4" />保存提示词</Button>
-      </div>
-    </div>
-    {message && <div role={message.error ? "alert" : "status"} className={`mb-3 flex items-center gap-2 text-sm ${message.error ? "text-rose-600" : "text-emerald-700"}`}>{message.text}{!setting && <Button size="sm" variant="ghost" onClick={() => { setMessage(null); setReload((value) => value + 1); }}><RefreshCw className="size-3" />重试</Button>}</div>}
-    <Textarea aria-label="智能问数系统提示词" className="min-h-[28rem] text-sm leading-6" value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={!setting || working} placeholder={message?.error && !setting ? "系统提示词加载失败" : "正在加载系统提示词…"} />
-  </section>;
+      <CardContent className="space-y-2.5 p-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ea-ink-muted)]">
+          <span>可用变量：</span>
+          <code className="rounded border border-[var(--ea-border-default)] bg-[var(--ea-bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ea-primary)]">{"{{current_date}}"}</code>
+          <span>运行日期</span>
+          <code className="ml-1 rounded border border-[var(--ea-border-default)] bg-[var(--ea-bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ea-primary)]">{"{{table_count}}"}</code>
+          <span>已选表数</span>
+        </div>
+        {message && (
+          <div role={message.error ? "alert" : "status"} className={`flex items-center gap-2 text-xs ${message.error ? "text-[#b91c1c]" : "text-[#146c43]"}`}>
+            <span>{message.text}</span>
+            {!setting && (
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => { setMessage(null); setReload((value) => value + 1); }}>
+                <RefreshCw className="size-3" />
+                重试
+              </Button>
+            )}
+          </div>
+        )}
+        <Textarea
+          aria-label="智能问数系统提示词"
+          className="min-h-[25rem] rounded-[6px] bg-[#fafbfd] font-mono text-xs leading-[1.7] focus-visible:bg-white"
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          disabled={!setting || working}
+          placeholder={message?.error && !setting ? "系统提示词加载失败" : "正在加载系统提示词…"}
+        />
+        <div className="flex justify-end text-xs tabular-nums text-[var(--ea-ink-subtle)]">
+          <span>{prompt.length} 字符</span>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }

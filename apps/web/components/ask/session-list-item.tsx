@@ -1,6 +1,6 @@
 "use client";
 
-import type { AskSession } from "@eureka-atlas/types";
+import type { AskSession } from "@flarex/types";
 import { Ellipsis, LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -14,7 +14,7 @@ export function SessionListItem({ session, selected, busy, onSelect, onRename, o
   onRename: () => void;
   onDelete: () => void;
 }) {
-  return <div className={`grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-lg px-3 py-2 text-sm transition ${selected ? "bg-white font-medium text-slate-900 shadow-sm" : "text-slate-600 hover:bg-white"}`}>
+  return <div className={`grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-[6px] border px-2.5 py-1.5 text-sm transition-colors ${selected ? "relative border-[#c5daf7] bg-[var(--ea-nav-active-bg)] font-medium text-[var(--ea-nav-active-fg)] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-[1px] before:bg-[var(--ea-primary)]" : "border-transparent text-[var(--ea-ink-secondary)] hover:border-[var(--ea-border-subtle)] hover:bg-[var(--ea-bg-hover)] hover:text-[var(--ea-ink-primary)]"}`}>
     <button type="button" onClick={onSelect} aria-current={selected ? "true" : undefined} className="flex min-w-0 items-center gap-2 text-left">
       {busy && <LoaderCircle className="size-3 shrink-0 animate-spin text-slate-400" aria-label="会话处理中" />}
       <Tooltip>

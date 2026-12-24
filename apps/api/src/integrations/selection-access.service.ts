@@ -3,7 +3,7 @@ import {
   UnauthorizedException,
   ForbiddenException,
 } from "@nestjs/common";
-import { prisma, Prisma } from "@eureka-atlas/database";
+import { prisma, Prisma } from "@flarex/database";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { parse } from "cookie";
 import type { Request, Response } from "express";
@@ -124,7 +124,7 @@ export class SelectionAccessService {
       throw denied();
     }
     const user = await this.auth.authenticatePersonalCredential(credential);
-    const { hasPermission } = await import("@eureka-atlas/types");
+    const { hasPermission } = await import("@flarex/types");
     if (!hasPermission(user.role_code, "query.use"))
       throw new ForbiddenException("当前身份不能使用选数功能。");
     if (user.member_no !== view.agentQuerySession.ownerMemberNo) throw denied();

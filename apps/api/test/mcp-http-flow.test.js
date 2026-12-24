@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {Test}=require('@nestjs/testing'),{APP_GUARD,APP_FILTER}=require('@nestjs/core'),{prisma}=require('@eureka-atlas/database');
+const {Test}=require('@nestjs/testing'),{APP_GUARD,APP_FILTER}=require('@nestjs/core'),{prisma}=require('@flarex/database');
 const {createExternalFixture,queryBody,nativeFetch}=require('./helpers/external-fixture');
 const {McpController}=require('../dist/integrations/mcp.controller'),{McpToolsService}=require('../dist/integrations/mcp-tools.service'),{McpDataService}=require('../dist/integrations/mcp-data.service'),{AgentSessionsService}=require('../dist/integrations/agent-sessions.service');
 const {SelectionAccessService}=require('../dist/integrations/selection-access.service');

@@ -1,6 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <!-- Compass geometry from lucide-react (ISC), matching the Atlas login brand. -->
-  <style>@media (prefers-color-scheme: dark) { svg { stroke: #f8fafc; } }</style>
-  <path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" />
-  <circle cx="12" cy="12" r="10" />
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="fx-dusk" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#172B4D" />
+      <stop offset="100%" stop-color="#0B1628" />
+    </linearGradient>
+    <linearGradient id="fx-sun-top" x1="8" y1="8" x2="24" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="65%" stop-color="#FDBA74" />
+      <stop offset="100%" stop-color="#FB923C" />
+    </linearGradient>
+    <linearGradient id="fx-sun-wing" x1="6" y1="6" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047" />
+      <stop offset="48%" stop-color="#FB923C" />
+      <stop offset="100%" stop-color="#E11D48" />
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7.5" fill="url(#fx-dusk)" />
+  <path d="M9 8.5H23.5L21 13H13.5V15.2H19.8L17.6 19.2H13.5V24H9V8.5Z" fill="#FFFFFF" />
+  <path d="M20.2 8.5H23.5L21 13H17.8L20.2 8.5Z" fill="url(#fx-sun-top)" opacity="0.95" />
+  <path d="M21 19.2L24 24H19.4L17.6 21L21 19.2Z" fill="url(#fx-sun-wing)" />
 </svg>

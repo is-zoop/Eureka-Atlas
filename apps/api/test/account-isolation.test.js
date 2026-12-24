@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Test } = require("@nestjs/testing");
 const { APP_GUARD } = require("@nestjs/core");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { AuthController } = require("../dist/auth/auth.controller");
 const { AuthService } = require("../dist/auth/auth.service");
 const { AuthGuard } = require("../dist/auth/auth.guard");
@@ -229,7 +229,7 @@ test("run retries are scoped to sessions and logout never deletes history or sto
 });
 
 test("concurrent idempotency conflicts replay the winner without duplicate remote or model work", async () => {
-  const { Prisma } = require("@eureka-atlas/database");
+  const { Prisma } = require("@flarex/database");
   const f = await fixture();
   const previousCreate = prisma.queryExecution.create, previousTransaction = prisma.$transaction;
   const conflict = () => new Prisma.PrismaClientKnownRequestError("unique", { code: "P2002", clientVersion: "test" });

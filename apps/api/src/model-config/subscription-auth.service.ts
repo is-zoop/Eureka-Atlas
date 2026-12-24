@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleDestroy } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { AuthEvent, AuthPrompt, Models } from "@earendil-works/pi-ai" with { "resolution-mode": "import" };
-import { prisma } from "@eureka-atlas/database";
+import { prisma } from "@flarex/database";
 import { CredentialCryptoService } from "../datasource/credential-crypto.service";
 import { PiCatalogService } from "./pi-catalog.service";
 import { SubscriptionModelsStore } from "./subscription-models-store";

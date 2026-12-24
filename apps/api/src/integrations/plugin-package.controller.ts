@@ -22,8 +22,8 @@ export class PluginPackageController {
     );
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
-    response.setHeader("X-Atlas-Rules-Version", artifact.rulesVersion);
-    response.setHeader("X-Atlas-Archive-SHA256", artifact.sha256);
+    response.setHeader("X-FlareX-Rules-Version", artifact.rulesVersion);
+    response.setHeader("X-FlareX-Archive-SHA256", artifact.sha256);
     response.send(artifact.buffer);
   }
 }

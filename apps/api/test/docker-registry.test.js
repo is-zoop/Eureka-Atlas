@@ -12,7 +12,7 @@ test('Docker registry is an explicit build choice shared by npm bootstrap and pn
 });
 test('registry selection retains supply-chain, TLS, lockfile and native build safeguards',()=>{
   assert.doesNotMatch(dockerfile,/strict-ssl\s*[= ]\s*false|NODE_TLS_REJECT_UNAUTHORIZED|--trust-lockfile|--ignore-scripts|--no-verify|trustPolicyExclude/);
-  assert.match(dockerfile,/id=atlas-pnpm,target=\/pnpm\/store/);
+  assert.match(dockerfile,/id=flarex-pnpm,target=\/pnpm\/store/);
   assert.match(dockerfile,/npm_config_nodedir=\/usr\/local/);
   assert.match(dockerfile,/PRISMA_ENGINES_MIRROR=https:\/\/binaries\.prisma\.sh/);
   assert.doesNotMatch(dockerfile,/ENV\s+(?:NPM_REGISTRY|npm_config_registry)/);

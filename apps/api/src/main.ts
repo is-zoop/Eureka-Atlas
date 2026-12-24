@@ -11,8 +11,8 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
-      .setTitle("Eureka Atlas API")
-      .setDescription("Eureka Atlas 数据语义治理平台接口文档")
+      .setTitle("FlareX API")
+      .setDescription("FlareX 数据语义治理平台接口文档")
       .setVersion("1.0")
       .build(),
   );

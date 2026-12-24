@@ -1,6 +1,6 @@
 "use client";
 
-import type { AskRun, AskSavedQueryResult } from "@eureka-atlas/types";
+import type { AskRun, AskSavedQueryResult } from "@flarex/types";
 import { AnswerMarkdown } from "./answer-markdown";
 import { ProcessingDetails } from "./processing-details";
 import { QueryResult } from "./query-result";
@@ -25,9 +25,9 @@ export function RunAnswer({ run, streamed, results, resultErrors, onRefresh, onD
         return <StepLogCard run={run} step={step} log={log}>{log?.queryId && queryResult(log.queryId)}</StepLogCard>;
       }}>
         {running && answer && <AnswerMarkdown>{answer}</AnswerMarkdown>}
-        {run.condition_changes.inherited.length > 0 && <p className="mt-3 text-[11px] leading-5 text-slate-400">沿用条件：{run.condition_changes.inherited.map((key) => conditionLabels[key] ?? key).join("、")} · 本轮调整：{run.condition_changes.changed.map((key) => conditionLabels[key] ?? key).join("、") || "无"}</p>}
+        {run.condition_changes.inherited.length > 0 && <p className="mt-3 text-xs leading-5 text-[var(--ea-ink-subtle)]">沿用条件：{run.condition_changes.inherited.map((key) => conditionLabels[key] ?? key).join("、")} · 本轮调整：{run.condition_changes.changed.map((key) => conditionLabels[key] ?? key).join("、") || "无"}</p>}
       </ProcessingDetails>
-      <div className="mb-2 mt-3 flex items-center justify-between gap-3 text-[11px] text-slate-400">
+      <div className="mb-2 mt-3 flex items-center justify-between gap-3 text-xs text-[var(--ea-ink-subtle)]">
         <span title={`模型 ID：${run.model_id}`}>{run.model_display_name || "模型名称未记录"}</span>
         <span className={run.status === "FAILED" ? "text-rose-600" : ""}>{labels[run.status]}</span>
       </div>

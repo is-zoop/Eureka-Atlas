@@ -1,26 +1,25 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { normalizeDataFilters, shiftDay, type DataFilterGroup } from "./data-query-dates";
-import { Parser } from "node-sql-parser";
-import { resolveResultDisplay, type ResultDisplayFormat } from "@eureka-atlas/result-format";
-import type { DataDimensionValuesRequest, DataQueryRequest, DimensionValuesRequest, QueryFilter, QueryRequest, SemanticPackage } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import { analyzeMetricFormula, MetricFormulaError } from "../common/metric-formula";
+import { resolveResultDisplay, type ResultDisplayFormat } from "@flarex/result-format";
+import { literal as sqlLiteral, quote, sqlString } from "./maxcompute-sql";
+import { buildRelationshipSql, joinGuardAlias, joinRowAlias, usesExplicitTargetDate, type RelationshipQueryPlan } from "./query-relationships";
+import type { DataDimensionValuesRequest, DataQueryRequest, DimensionValuesRequest, QueryFilter, QueryRequest, SemanticPackage } from "@flarex/types" with { "resolution-mode": "import" };
 
 type Output = { id: string; name: string; type: string; unit: string | null; display?: ResultDisplayFormat };
-export type CompiledQuery = { sql: string; outputs: Output[]; snapshotDate: string | null; limit: number };
-type CompileOptions = { snapshotDate?: string | null; maxRows?: number; completeDays?: boolean; candidateSearch?: boolean; filterGroups?: DataFilterGroup[]; configOnly?: boolean };
+export type CompiledQuery = { sql: string; outputs: Output[]; snapshotDate: string | null; limit: number; standardOuterJoin?: true };
+type CompileOptions = { snapshotDate?: string | null; maxRows?: number; completeDays?: boolean; candidateSearch?: boolean; filterGroups?: DataFilterGroup[]; configOnly?: boolean; relationships?: RelationshipQueryPlan };
 
 const aggregations = new Set(["SUM", "COUNT", "COUNT_DISTINCT", "AVG", "MIN", "MAX"]);
 const dateFormats = new Set(["yyyyMMdd", "yyyy-MM-dd", "yyyy/MM/dd"]);
-const parser = new Parser();
 const asArray = <T>(value: T[] | undefined) => value ?? [];
 const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
-const quote = (name: string) => `\`${name.replace(/`/g, "``")}\``;
-const sqlString = (value: string) => `'${value.replace(/\\/g, "\\\\").replace(/'/g, "''")}'`;
 const readableAlias = (name: string, used: Set<string>) => {
   const base = text(name).replace(/[\r\n\t]+/g, " ").replace(/`/g, "") || "结果";
   let alias = base;
   let sequence = 2;
-  while (used.has(alias)) alias = `${base}_${sequence++}`;
-  used.add(alias);
+  while (used.has(alias.toLowerCase())) alias = `${base}_${sequence++}`;
+  used.add(alias.toLowerCase());
   return alias;
 };
 
@@ -31,7 +30,23 @@ export class QueryCompilerService {
     const dimensionIds = unique(input.dimension_ids);
     if (!metricIds.length) throw new BadRequestException("请至少选择一个指标");
     if (input.limit !== undefined && (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > (options.maxRows ?? 5000))) throw new BadRequestException("结果数量必须介于 1 到 5000");
-    const fields = new Map(pkg.fields.map((field) => [field.id, field]));
+    const sourceFields = new Map(pkg.fields.map((field) => [field.id, field]));
+    const filters = asArray(input.filters);
+    const plan = options.relationships;
+    const joined = plan ? buildRelationshipSql(pkg, plan,
+      this.where(pkg, sourceFields, filters.filter((filter) => sourceFields.has(filter.field_id)), input.date_range, options.snapshotDate).where,
+      ({ relationship, target, snapshot }) => {
+        const config = target.table.query_config;
+        const partitionFilter = relationship.filters?.some((filter) => filter.table === "TARGET" &&
+          plan.columns.get(filter.columnId)?.isPartition);
+        if (usesExplicitTargetDate(relationship, target) || (config.storage === "DATE_INCREMENTAL" && !input.date_range && partitionFilter)) return "";
+        if (config.storage === "DATE_INCREMENTAL" && !input.date_range)
+          throw new BadRequestException(`右表「${target.table.business_name}」需要查询日期范围或已发布的分区筛选条件`);
+        return this.where(target, new Map(target.fields.map((field) => [field.id, field])), [],
+          config.storage === "DATE_INCREMENTAL" ? input.date_range : undefined, snapshot).where;
+      }) : null;
+    const fields = new Map(sourceFields);
+    for (const field of joined?.relatedFields ?? []) fields.set(field.id, field);
     const metrics = new Map(pkg.metrics.map((metric) => [metric.id, metric]));
     const dimensions = dimensionIds.map((id) => {
       const field = fields.get(id);
@@ -40,7 +55,7 @@ export class QueryCompilerService {
     });
     const outputs: Output[] = [];
     const aliases = new Map<string, string>();
-    const usedAliases = new Set<string>();
+    const usedAliases = new Set<string>(["__snapshot_date", joinRowAlias, joinGuardAlias]);
     const addOutput = (output: Output) => {
       outputs.push(output);
       const alias = readableAlias(output.name, usedAliases);
@@ -52,7 +67,7 @@ export class QueryCompilerService {
       return `${quote(field.column)} AS ${quote(alias)}`;
     });
     for (const id of metricIds) {
-      const field = fields.get(id);
+      const field = sourceFields.get(id);
       const metric = metrics.get(id);
       if (field) {
         if (field.type !== "METRIC") throw new BadRequestException(`字段 ${field.name} 不是原子指标`);
@@ -64,14 +79,19 @@ export class QueryCompilerService {
         continue;
       }
       if (!metric) throw new BadRequestException(`指标 ${id} 不存在于当前正式语义`);
-      this.assertFormula(metric.formula, fields, metric.name);
+      this.assertFormula(metric.formula, sourceFields, metric.name, new Set(dimensions.map((dimension) => dimension.id)));
       const alias = addOutput({ id, name: metric.name, type: "DECIMAL", unit: metric.unit, display: resolveResultDisplay({type:"DECIMAL",unit:metric.unit,metric:true}) });
       selections.push(`(${metric.formula}) AS ${quote(alias)}`);
     }
-    const { where } = this.where(pkg, fields, asArray(input.filters), input.date_range, options.snapshotDate, options.completeDays, options.filterGroups, options.configOnly);
+    const where = joined ? filters.filter((filter) => !sourceFields.has(filter.field_id)).map((filter) => {
+      const field = fields.get(filter.field_id);
+      if (!field) throw new BadRequestException(`筛选字段 ${filter.field_id} 不存在于已发布的关联语义`);
+      return this.filter(field, filter);
+    }).join(" AND ") : this.where(pkg, fields, filters, input.date_range, options.snapshotDate, options.completeDays, options.filterGroups, options.configOnly).where;
     const snapshotField = pkg.table.query_config.storage === "FULL_SNAPSHOT" && pkg.table.query_config.default_stat_date.field_id ? fields.get(pkg.table.query_config.default_stat_date.field_id) : undefined;
     if (snapshotField) selections.push(`MAX(${quote(snapshotField.column)}) AS ${quote("__snapshot_date")}`);
-    const table = `${quote(pkg.source.project)}.${quote(pkg.table.name)}`;
+    if (joined) selections.push(`1 AS ${quote(joinRowAlias)}`);
+    const table = joined ? "atlas_joined" : `${quote(pkg.source.project)}.${quote(pkg.table.name)}`;
     const groupBy = dimensions.length ? dimensions.map((field) => quote(field.column)).join(", ") : "";
     const order = asArray(input.order_by).map((item) => {
       const alias = aliases.get(item.field_id);
@@ -87,9 +107,17 @@ export class QueryCompilerService {
       where ? `WHERE ${where}` : "",
       groupBy ? `GROUP BY ${groupBy}` : "",
       order.length ? `ORDER BY ${order.join(", ")}` : "",
-      `LIMIT ${limit + 1};`,
+      `LIMIT ${limit + 1}`,
     ].filter(Boolean);
-    return { sql: clauses.join("\n"), outputs, snapshotDate: options.snapshotDate ?? null, limit };
+    const query = clauses.join("\n");
+    const sql = joined ? [
+      "WITH " + [...joined.ctes, `atlas_result AS (\n${query}\n)`].join(",\n"),
+      `SELECT /*+ MAPJOIN(r) */ r.*, g.fanout AS ${quote(joinGuardAlias)}`,
+      "FROM atlas_join_check g LEFT JOIN atlas_result r ON 1 = 1",
+      order.length ? "ORDER BY " + order.map((item) => "r." + item).join(", ") : "",
+      `LIMIT ${limit + 1}`,
+    ].filter(Boolean).join("\n") + ";" : query + ";";
+    return { sql, outputs, snapshotDate: options.snapshotDate ?? null, limit, ...(joined ? { standardOuterJoin: true as const } : {}) };
   }
 
 
@@ -233,19 +261,7 @@ export class QueryCompilerService {
   }
 
   private literal(type: string, value: string) {
-    if (type === "INTEGER") {
-      if (!/^-?\d+$/.test(value)) throw new BadRequestException("整数筛选值无效");
-      return value;
-    }
-    if (type === "DECIMAL") {
-      if (!/^-?(?:\d+|\d*\.\d+)$/.test(value)) throw new BadRequestException("数字筛选值无效");
-      return value;
-    }
-    if (type === "BOOLEAN") {
-      if (value !== "true" && value !== "false") throw new BadRequestException("布尔筛选值必须为 true 或 false");
-      return value.toUpperCase();
-    }
-    return sqlString(value);
+    return sqlLiteral(type, value);
   }
 
   private formatDefaultDate(field: SemanticPackage["fields"][number], format: string, value: string) {
@@ -266,15 +282,19 @@ export class QueryCompilerService {
     if (!dateFormats.has(format)) throw new BadRequestException(`默认统计日期 ${field.name} 的格式不受执行服务支持`);
   }
 
-  private assertFormula(formula: string, fields: Map<string, SemanticPackage["fields"][number]>, metricName: string) {
-    if (!formula || /;|--|\/\*/.test(formula) || /\b(SELECT|FROM|JOIN|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|OVER)\b/i.test(formula)) throw new BadRequestException(`派生指标 ${metricName} 的公式不安全或为空`);
-    let ast: unknown;
-    try { ast = parser.astify(`SELECT ${formula}`, { database: "Hive" }); } catch { throw new BadRequestException(`派生指标 ${metricName} 的公式不符合受支持的 SQL 表达式`); }
-    if (!ast) throw new BadRequestException(`派生指标 ${metricName} 的公式不符合受支持的 SQL 表达式`);
-    const identifiers = formula.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
-    const knownColumns = new Set([...fields.values()].map((field) => field.column.toUpperCase()));
-    const allowed = new Set(["SUM", "COUNT", "AVG", "MIN", "MAX", "IF", "NULLIF", "COALESCE", "ROUND", "CASE", "WHEN", "THEN", "ELSE", "END", "CAST", "AS", "DISTINCT", "TRUE", "FALSE", "DECIMAL", "STRING", "BIGINT", "DOUBLE"]);
-    for (const identifier of identifiers) if (!knownColumns.has(identifier.toUpperCase()) && !allowed.has(identifier.toUpperCase()) && !/^[Ee]$/.test(identifier)) throw new BadRequestException(`派生指标 ${metricName} 引用了未发布字段或不受支持函数：${identifier}`);
+  private assertFormula(formula: string, fields: Map<string, SemanticPackage["fields"][number]>, metricName: string, groupedIds: Set<string>) {
+    let analysis: ReturnType<typeof analyzeMetricFormula>;
+    try { analysis = analyzeMetricFormula(formula); }
+    catch (error) {
+      if (error instanceof MetricFormulaError) throw new BadRequestException(`派生指标 ${metricName}：${error.message}`);
+      throw error;
+    }
+    const byColumn = new Map([...fields.values()].map((field) => [field.column.toLowerCase(), field]));
+    for (const reference of analysis.columns) {
+      const field = byColumn.get(reference.name.toLowerCase());
+      if (!field) throw new BadRequestException(`派生指标 ${metricName} 引用了未发布字段：${reference.name}`);
+      if (!reference.aggregated && !groupedIds.has(field.id)) throw new BadRequestException(`派生指标 ${metricName} 引用了未参与分组的字段：${field.name}（${field.column}）；请将该字段加入分组输出，或修改公式使其在聚合函数内使用`);
+    }
   }
 }
 

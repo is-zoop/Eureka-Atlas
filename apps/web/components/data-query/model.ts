@@ -1,4 +1,4 @@
-import type { DataDateFilter, DataQueryMode, SavedDataQueryConfig, SemanticPackage } from "@eureka-atlas/types";
+import type { DataDateFilter, DataQueryMode, SavedDataQueryConfig, SemanticPackage } from "@flarex/types";
 
 export function configKey(config: SavedDataQueryConfig) {
   return JSON.stringify({ table_id: config.table_id, mode: config.mode, field_ids: config.field_ids, filters: (config.filters ?? []).map(filter => "preset" in filter

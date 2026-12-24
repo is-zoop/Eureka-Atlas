@@ -6,7 +6,7 @@ import type { AuthRequest } from "./auth.types";
 import { PUBLIC_ROUTE } from "./public.decorator";
 import { EXTERNAL_API } from "./external-api.decorator";
 import { REQUIRED_PERMISSION } from "./permission.decorator";
-import type { AtlasPermission } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { FlareXPermission } from "@flarex/types" with { "resolution-mode": "import" };
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -30,8 +30,8 @@ export class AuthGuard implements CanActivate {
       const authStart = performance.now();
       request.authUser = external ? await this.auth.authenticateCredential(request) : await this.auth.authenticate(request);
       request.authElapsedMs = Math.round((performance.now() - authStart) * 100) / 100;
-      const permission = this.reflector.getAllAndOverride<AtlasPermission>(REQUIRED_PERMISSION, [context.getHandler(), context.getClass()]);
-      const { hasPermission } = await import("@eureka-atlas/types");
+      const permission = this.reflector.getAllAndOverride<FlareXPermission>(REQUIRED_PERMISSION, [context.getHandler(), context.getClass()]);
+      const { hasPermission } = await import("@flarex/types");
       if (!permission || !hasPermission(request.authUser.role_code, permission)) {
         throw new ForbiddenException("没有权限执行此操作，请联系系统管理员。");
       }

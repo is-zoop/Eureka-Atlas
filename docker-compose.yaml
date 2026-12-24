@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.docker}
       TZ: Asia/Shanghai
     ports:
-      - "192.168.40.132:5432:5432"
+      - "${POSTGRES_BIND_IP:-127.0.0.1}:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,7 +21,7 @@ services:
       start_period: 20s
 
   migrate:
-    image: eureka-atlas-migrate:local
+    image: flarex-migrate:local
     build:
       context: .
       dockerfile: Dockerfile
@@ -39,7 +39,7 @@ services:
         condition: service_healthy
 
   api:
-    image: eureka-atlas-api:local
+    image: flarex-api:local
     build:
       context: .
       dockerfile: Dockerfile
@@ -82,7 +82,7 @@ services:
       start_period: 30s
 
   web:
-    image: eureka-atlas-web:local
+    image: flarex-web:local
     build:
       context: .
       dockerfile: Dockerfile

@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import type { DataDateFilter, DataQueryFilter, DataQueryFilterLogic, QueryFilter, SemanticPackage } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { DataDateFilter, DataQueryFilter, DataQueryFilterLogic, QueryFilter, SemanticPackage } from "@flarex/types" with { "resolution-mode": "import" };
 
 export const shiftDay = (day: string, days: number) => new Date(Date.parse(day + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
 const validDay = (day: unknown): day is string => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day + "T00:00:00Z")) && new Date(day + "T00:00:00Z").toISOString().slice(0, 10) === day;

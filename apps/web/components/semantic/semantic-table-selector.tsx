@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Database, Layers3, RotateCcw, Search } from "lucide-react";
-import type { SemanticSelectableTable } from "@eureka-atlas/types";
+import type { SemanticSelectableTable } from "@flarex/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";

@@ -1,5 +1,5 @@
 {
-  "extends": "@eureka-atlas/config/tsconfig.base.json",
+  "extends": "@flarex/config/tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true
   },

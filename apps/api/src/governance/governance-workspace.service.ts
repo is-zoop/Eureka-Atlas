@@ -7,8 +7,8 @@ import {
   AssetStatus,
   ColumnSemanticType,
   prisma,
-} from "@eureka-atlas/database";
-import type { AuthUser } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+} from "@flarex/database";
+import type { AuthUser, TableRelationship } from "@flarex/types" with { "resolution-mode": "import" };
 import { requireMemberNo } from "../auth/member-no";
 import { PackageService } from "../package/package.service";
 import {
@@ -19,6 +19,7 @@ import { MetricFormulaService } from "./metric-formula.service";
 import { SemanticCatalogService } from "../semantic/semantic-catalog.service";
 import { SystemSettingsService } from "../system-settings/system-settings.service";
 import { defaultQueryConfig, normalizeQueryConfig, type QueryConfig } from "../semantic/query-config";
+import { normalizeRelationships, relationshipTargetScope, validateRelationshipConditions } from "./table-relationships";
 
 type TableDraft = {
   dataDomain: string | null;
@@ -28,6 +29,7 @@ type TableDraft = {
   permissionColumnId: string | null;
   permissionRelation: string | null;
   queryConfig: QueryConfig;
+  relationships: TableRelationship[];
 };
 type ColumnDraft = {
   metaColumnId: string;
@@ -65,7 +67,8 @@ export class GovernanceWorkspaceService {
     private readonly catalogs: SemanticCatalogService,
     private readonly settings: SystemSettingsService,
   ) {}
-  async create(input: CreateWorkspaceInput) {
+  async create(creator: Pick<AuthUser, "member_no" | "name">, input: CreateWorkspaceInput) {
+    const createdBy = requireMemberNo(creator?.member_no);
     const tableId = text(input.tableId);
     if (!tableId) throw new BadRequestException("请选择需要治理的数据表");
     const table = await this.table(tableId);
@@ -74,7 +77,8 @@ export class GovernanceWorkspaceService {
       data: {
         metaTableId: tableId,
         selectedColumns: draft.selectedColumns,
-        createdBy: "local-user",
+        createdBy,
+        createdByName: text(creator.name) || null,
         review: {
           create: { tableDraft: draft.table, columnDrafts: draft.columns, metricDrafts: draft.metrics },
         },
@@ -123,6 +127,7 @@ export class GovernanceWorkspaceService {
       })),
       selectedColumns,
       draft,
+      metricIssues: this.metricIssues(draft, allColumns),
       ai: task.tableSuggestion
         ? {
             table: {
@@ -167,6 +172,7 @@ export class GovernanceWorkspaceService {
               dataDomain: task.metaTable.semantic.dataDomain,
               permissionColumnId: task.metaTable.semantic.permissionColumnId,
               permissionRelation: task.metaTable.semantic.permissionRelation,
+              relationships: normalizeRelationships(task.metaTable.semantic.relationships),
             }
           : null,
         columns: allColumns.filter((column) => selectedSet.has(column.id))
@@ -197,6 +203,34 @@ export class GovernanceWorkspaceService {
       select: { id: true },
     });
     return latest ? this.get(latest.id) : null;
+  }
+  async relationshipCatalog(tableId: string) {
+    const table = await this.table(tableId);
+    const scope = relationshipTargetScope(table);
+    const [targets, sources] = await Promise.all([
+      prisma.metaTable.findMany({
+        where: scope,
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, semantic: { select: { businessName: true } } },
+      }),
+      prisma.metaTable.findMany({
+        where: {
+          ...scope,
+          semantic: { is: { relationships: { array_contains: [{ targetTableId: tableId }] } } },
+        },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, semantic: { select: { businessName: true, relationships: true } } },
+      }),
+    ]);
+    return {
+      sourceName: table.name,
+      targets: targets.map(({ id, name, semantic }) => ({ id, name, businessName: semantic?.businessName ?? null })),
+      incoming: sources.flatMap(({ id, name, semantic }) => {
+        if (!semantic) return [];
+        const relationship = normalizeRelationships(semantic.relationships).find((entry) => entry.targetTableId === tableId);
+        return relationship ? [{ source: { id, name, businessName: semantic.businessName }, cardinality: relationship.cardinality }] : [];
+      }),
+    };
   }
   async validateFormula(input: FormulaValidationInput) {
     const tableId = text(input.tableId);
@@ -276,6 +310,7 @@ export class GovernanceWorkspaceService {
       );
     const publishedAt = new Date();
     await prisma.$transaction(async (tx) => {
+      await validateRelationshipConditions(tx, task.metaTable, allColumns, draft.table.relationships);
       await tx.tableSemantic.upsert({
         where: { metaTableId: task.metaTableId },
         create: {
@@ -294,6 +329,8 @@ export class GovernanceWorkspaceService {
           publishedAt,
         },
       });
+      // Deleting published semantics also deletes their catalog bindings.
+      const previousCatalogIds = await this.catalogs.getTableCatalogIds(tx, task.metaTableId);
       await tx.columnSemantic.deleteMany({
         where: { metaColumn: { metaTableId: task.metaTableId }, metaColumnId: { notIn: selectedColumns } },
       });
@@ -351,7 +388,7 @@ export class GovernanceWorkspaceService {
             publishedAt,
           },
         });
-      await this.catalogs.syncForTable(tx, task.metaTableId);
+      await this.catalogs.syncForTable(tx, task.metaTableId, previousCatalogIds);
       await this.packages.generateForTable(tx, task.metaTableId);
       await tx.governanceTask.update({
         where: { id },
@@ -411,6 +448,7 @@ export class GovernanceWorkspaceService {
         permissionColumnId: null,
         permissionRelation: null,
         queryConfig: defaultQueryConfig(),
+        relationships: [],
       },
       columns: selected.map((id) => {
         const column = columns.find((item) => item.id === id);
@@ -459,7 +497,7 @@ export class GovernanceWorkspaceService {
   }
   private async normalize(
     input: WorkspaceInput,
-    table: { id: string; name: string; comment: string | null },
+    table: { id: string; metaProjectId: string; name: string; comment: string | null },
     legacyTable?: Partial<TableDraft>,
   ) {
     const columns = await prisma.metaColumn.findMany({
@@ -468,12 +506,15 @@ export class GovernanceWorkspaceService {
         id: true,
         name: true,
         dataType: true,
+        normalizedType: true,
         comment: true,
         isPartition: true,
       },
       orderBy: { ordinal: "asc" },
     });
     const draft = this.normalizeDraft(input, columns, table);
+    await validateRelationshipConditions(prisma, table, columns, draft.table.relationships);
+    this.validateMetricReferences(draft, columns);
     const options = await this.settings.governanceOptions();
     if (draft.table.dataDomain && !options.dataDomains.includes(draft.table.dataDomain) && draft.table.dataDomain !== text(legacyTable?.dataDomain))
       throw new BadRequestException("数据域无效，请从已配置的数据域中选择");
@@ -545,6 +586,7 @@ export class GovernanceWorkspaceService {
         permissionColumnId,
         permissionRelation,
         queryConfig: normalizeQueryConfig(rawTable.queryConfig, allColumns.filter((column) => selectedColumns.includes(column.id)), allColumns.some((column) => column.isPartition)),
+        relationships: normalizeRelationships(rawTable.relationships),
       },
       columns: raw.map((column) => {
         const semanticType = normalizeSemanticType(
@@ -579,7 +621,6 @@ export class GovernanceWorkspaceService {
     const metricIds = normalized.metrics.map((metric) => metric.id);
     if (metricIds.some((id) => !id) || new Set(metricIds).size !== metricIds.length)
       throw new BadRequestException("每个计算指标都必须有唯一标识，不能留空或重复");
-    this.validateMetricReferences(normalized, allColumns);
     return normalized;
   }
   private validatePublish(draft: {
@@ -616,6 +657,7 @@ export class GovernanceWorkspaceService {
     const names = draft.metrics.map((metric) => metric.name);
     if (names.some((name) => !name) || new Set(names).size !== names.length)
       throw new BadRequestException("计算指标名称不能为空或重复");
+    this.validateMetricReferences(draft, allColumns);
     return draft.metrics.map((metric) => ({
       draft: metric,
       resolved: this.formulas.validateAndResolve(
@@ -629,14 +671,33 @@ export class GovernanceWorkspaceService {
     draft: { columns: ColumnDraft[]; metrics: MetricDraft[] },
     allColumns: Array<{ id: string; name: string }>,
   ) {
+    const issue = this.metricIssues(draft, allColumns)[0];
+    if (issue) throw new BadRequestException({ ...issue, code: "FORMULA_INVALID" });
+  }
+  private metricIssues(
+    draft: { columns: ColumnDraft[]; metrics: MetricDraft[] },
+    allColumns: Array<{ id: string; name: string }>,
+  ) {
+    const issues: Array<{ metricId: string; formula: string; message: string; position: number }> = [];
+    if (!draft.metrics.some((metric) => metric.formula)) return issues;
     const selected = this.selectedFormulaFields(draft, allColumns);
-    for (const metric of draft.metrics)
-      if (metric.formula)
-        this.formulas.validateAndResolve(
-          metric.formula,
-          selected,
-          this.allFormulaFields(allColumns),
-        );
+    const all = this.allFormulaFields(allColumns);
+    for (const metric of draft.metrics) {
+      if (!metric.formula) continue;
+      try { this.formulas.validateAndResolve(metric.formula, selected, all); }
+      catch (error) {
+        if (!(error instanceof BadRequestException)) throw error;
+        const detail = error.getResponse();
+        if (typeof detail !== "object" || !("code" in detail) || detail.code !== "FORMULA_INVALID") throw error;
+        issues.push({
+          metricId: metric.id,
+          formula: metric.formula,
+          message: `计算指标「${metric.name || "未命名"}」：${error.message}`,
+          position: "position" in detail && typeof detail.position === "number" ? detail.position : 0,
+        });
+      }
+    }
+    return issues;
   }
   private selectedFormulaFields(
     draft: { columns: ColumnDraft[] },

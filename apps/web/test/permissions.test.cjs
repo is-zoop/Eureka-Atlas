@@ -10,7 +10,7 @@ function load(relative, { role = "USER", status = "authenticated", pathname = "/
   const source = fs.readFileSync(path.join(__dirname, relative), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const localRequire = name => {
-    if (name === "@eureka-atlas/types") return require(name);
+    if (name === "@flarex/types") return require(name);
     if (name === "react") return { Suspense: "Suspense", useEffect: fn => effects.push(fn), useCallback: fn => fn, useMemo: fn => fn(), useState: initial => [stateIndex in states ? states[stateIndex++] : (stateIndex++, initial), () => {}] };
     if (name === "react/jsx-runtime") return require(name);
     if (name === "next/link") return { __esModule: true, default: "Link" };
@@ -37,18 +37,17 @@ function text(node) {
 }
 
 for (const role of ["SYSTEM_ADMIN", "ADMIN", "DEVELOPER", "USER"]) {
-  test(`${role} sees only authorized sidebar and home shortcuts`, () => {
+  test(`${role} sees the dashboard and only authorized navigation`, () => {
     const { AppShell } = load("../components/layout/app-shell.tsx", { role });
     const menu = flatten(AppShell({ user: { role_code: role }, children: "workspace" })).filter(node => node.type === "Link").map(node => node.props.href);
     for (const href of ["/", "/assets/tables", "/semantic/metrics", "/semantic/dimensions", "/query/ask", "/query/data"]) assert.ok(menu.includes(href));
     assert.equal(menu.includes("/integrations/api"), ["SYSTEM_ADMIN", "ADMIN"].includes(role));
     assert.equal(menu.includes("/governance/tasks"), ["SYSTEM_ADMIN", "ADMIN"].includes(role));
     for (const href of ["/assets/sources", "/models", "/settings"]) assert.equal(menu.includes(href), role === "SYSTEM_ADMIN");
-    const { default: Home } = load("../app/page.tsx", { role });
-    const shortcuts = flatten(Home()).filter(node => node.type === "Link").map(node => node.props.href);
-    assert.equal(shortcuts.includes("/assets/sources"), role === "SYSTEM_ADMIN");
-    assert.equal(shortcuts.includes("/governance/tasks"), ["SYSTEM_ADMIN", "ADMIN"].includes(role));
-    assert.ok(shortcuts.includes("/assets/tables"));
+    const dashboard = flatten(AppShell({ user: { role_code: role }, children: "workspace" }))
+      .find(node => node.type === "Link" && node.props.href === "/" && text(node) === "数据看板");
+    assert.ok(dashboard);
+    assert.ok(require("@flarex/types").hasPermission(role, "assets.read"));
   });
 }
 
@@ -58,7 +57,7 @@ test("direct restricted URLs never mount their child page, while allowed asset a
       const { AuthGate } = load("../components/auth/auth-gate.tsx", { role, pathname });
       const privateChild = { type: "PrivatePage", props: {} };
       const tree = AuthGate({ children: privateChild });
-      const allowed = require("@eureka-atlas/types").canAccessPage(role, pathname);
+      const allowed = require("@flarex/types").canAccessPage(role, pathname);
       if(pathname === '/integrations/plugins/data-selector') assert.equal(allowed,true);
       if(pathname === '/integrations/plugins') assert.equal(allowed,['SYSTEM_ADMIN','ADMIN'].includes(role));
       assert.equal(flatten(tree).includes(privateChild), allowed, `${role} ${pathname}`);
@@ -79,20 +78,38 @@ test("asset list keeps inspection links and package access while hiding governan
   }
 });
 
-test("metric and dimension detail controls are read-only for ordinary members while preserving source links", () => {
-  const detail = { name: "销售额", type: "METRIC", unit: "元", sources: [{ table: { id: "T", name: "table", project: "dw" }, field: "amount", unit: "元" }] };
-  const form = { description: "完整说明", aliases: "别名", category: "分类", owner: "负责人", usageNotes: "使用说明" };
+test("metric and dimension detail pages are strictly read-only and expose the edit dialog entry only to editors", () => {
+  const detail = {
+    id: "C",
+    name: "销售额",
+    description: "完整说明",
+    aliases: ["别名"],
+    category: "分类",
+    dataSource: "订单明细表",
+    usageNotes: "使用说明",
+    editStatus: "EDITED",
+    editedByName: "林明远",
+    editedAt: "2026-12-14T02:50:00.000Z",
+    type: "ATOMIC",
+    unit: "元",
+    sources: [{ table: { id: "T", name: "table", project: "dw" }, field: "amount", unit: "元" }],
+  };
   for (const role of ["SYSTEM_ADMIN", "ADMIN", "DEVELOPER", "USER"]) {
     for (const kind of ["metrics", "dimensions"]) {
-      const { CatalogDetail } = load("../components/semantic/catalog-detail.tsx", { role, states: [detail, form, "", false] });
+      const { CatalogDetail } = load("../components/semantic/catalog-detail.tsx", { role, states: [detail, ""] });
       const tree = CatalogDetail({ kind, id: "C" });
       const nodes = flatten(tree);
       const canEdit = ["SYSTEM_ADMIN", "ADMIN"].includes(role);
-      assert.equal(nodes.some(node => node.type === "Button" && text(node) === "保存维护信息"), canEdit);
-      const controls = nodes.filter(node => ["Input", "Textarea"].includes(node.type));
-      assert.equal(controls.length, 5);
-      assert.ok(controls.every(node => node.props.readOnly === !canEdit));
-      assert.equal(controls[0].props.value, "完整说明");
+      const editDialogType = kind === "metrics" ? "MetricEditDialog" : "DimensionEditDialog";
+      assert.equal(nodes.some(node => ["Input", "Textarea"].includes(node.type)), false);
+      assert.equal(nodes.some(node => node.type === "Button" && text(node) === "保存维护信息"), false);
+      assert.equal(nodes.some(node => node.type === editDialogType && node.props.triggerVariant === "outline"), canEdit);
+      assert.ok(text(tree).includes("完整说明"));
+      assert.ok(text(tree).includes("别名"));
+      assert.ok(text(tree).includes("分类"));
+      assert.ok(text(tree).includes("林明远"));
+      assert.ok(text(tree).includes("使用说明"));
+      assert.equal(text(tree).includes("负责人"), false);
       assert.ok(nodes.some(node => node.type === "Link" && node.props.href === "/assets/tables/T"));
     }
   }

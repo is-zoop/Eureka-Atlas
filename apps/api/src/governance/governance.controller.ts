@@ -22,7 +22,9 @@ export class GovernanceWorkspaceController {
   constructor(private readonly workspaceService: GovernanceWorkspaceService, private readonly generations: GovernanceGenerationService) {}
 
   @Post()
-  create(@Body() input: CreateWorkspaceInput) { return this.workspaceService.create(input); }
+  create(@Req() request: AuthRequest, @Body() input: CreateWorkspaceInput) {
+    return this.workspaceService.create({ member_no: requestMemberNo(request), name: request.authUser!.name }, input);
+  }
 
   @Post("formulas/validate")
   validateFormula(@Body() input: FormulaValidationInput) { return this.workspaceService.validateFormula(input); }
@@ -30,6 +32,9 @@ export class GovernanceWorkspaceController {
   @RequirePermission("assets.read")
   @Get("by-table/:tableId")
   resolveForTable(@Param("tableId") tableId: string, @Query("task") taskId?: string) { return this.workspaceService.resolveForTable(tableId, taskId); }
+
+  @Get("by-table/:tableId/relationship-catalog")
+  relationshipCatalog(@Param("tableId") tableId: string) { return this.workspaceService.relationshipCatalog(tableId); }
 
   @Get(":id")
   get(@Param("id") id: string) { return this.workspaceService.get(id); }

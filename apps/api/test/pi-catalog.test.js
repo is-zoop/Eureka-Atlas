@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { PiCatalogService } = require("../dist/model-config/pi-catalog.service");
 const { parsePiCatalog, mergePiModels, piCatalogOverlay } = require("../dist/model-config/pi-model-catalog");
 

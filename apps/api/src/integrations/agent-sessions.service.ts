@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { Prisma, prisma } from "@eureka-atlas/database";
+import { Prisma, prisma } from "@flarex/database";
 import { randomUUID } from "node:crypto";
 import { requireMemberNo } from "../auth/member-no";
 import { SelectableSemanticTablesService } from "../semantic/selectable-semantic-tables.service";

@@ -6,7 +6,7 @@ const { Test } = require("@nestjs/testing");
 const { APP_GUARD } = require("@nestjs/core");
 const { Controller, Get, Post, UnauthorizedException, ServiceUnavailableException } = require("@nestjs/common");
 const { SwaggerModule, DocumentBuilder } = require("@nestjs/swagger");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { AuthController } = require("../dist/auth/auth.controller");
 const { AuthService } = require("../dist/auth/auth.service");
 const { AuthGuard } = require("../dist/auth/auth.guard");
@@ -31,7 +31,7 @@ Post()(ProbeController.prototype, "write", Object.getOwnPropertyDescriptor(Probe
 async function fixture() {
   const records = new Map();
   const calls = [];
-  const mode = { value: "ok", user: { ...profile } };
+  const mode = { value: "ok", user: { ...profile }, token, refreshCount: 0, onRefresh: null };
   const savedEnv = Object.fromEntries(["DATA_SOURCE_ENCRYPTION_KEY", "HAZE_API_ORIGIN", "WEB_ORIGIN", "NODE_ENV"].map(key => [key, process.env[key]]));
   process.env.DATA_SOURCE_ENCRYPTION_KEY = Buffer.alloc(32, 5).toString("base64");
   process.env.HAZE_API_ORIGIN = "https://mock-haze.invalid";
@@ -41,6 +41,12 @@ async function fixture() {
   const replace = (object, key, value) => { const previous = object[key]; object[key] = value; undo.push(() => { object[key] = previous; }); };
   replace(prisma.authSession, "create", async ({ data }) => { records.set(data.id, { ...data, createdAt: new Date() }); return records.get(data.id); });
   replace(prisma.authSession, "findUnique", async ({ where }) => records.get(where.id) || null);
+  replace(prisma.authSession, "updateMany", async ({ where, data }) => {
+    const row = records.get(where.id);
+    if (!row || (where.memberNo && row.memberNo !== where.memberNo)) return { count: 0 };
+    records.set(where.id, { ...row, ...data });
+    return { count: 1 };
+  });
   replace(prisma.authSession, "deleteMany", async ({ where }) => {
     const matches = (row, condition) => condition.id ? row.id === condition.id : condition.expiresAt ? row.expiresAt <= condition.expiresAt.lte : false;
     let count = 0;
@@ -58,10 +64,18 @@ async function fixture() {
     if (url.endsWith("/login")) {
       const body = JSON.parse(options.body);
       if (body.password !== "test-password") return Response.json({ code: 4011 }, { status: 401 });
-      return Response.json({ code: 0, data: { access_token: token, token_type: "bearer", expires_in: 3600, user: { ...mode.user, permissions: ["secret.permission"] } } });
+      mode.token = token;
+      return Response.json({ code: 0, data: { access_token: mode.token, token_type: "bearer", expires_in: 3600, user: { ...mode.user, permissions: ["secret.permission"] } } });
+    }
+    if (url.endsWith("/refresh")) {
+      assert.equal(options.method, "POST");
+      assert.equal(options.headers.Authorization, `Bearer ${mode.token}`);
+      if (mode.onRefresh) await mode.onRefresh();
+      mode.token = `${token}-renewed-${++mode.refreshCount}`;
+      return Response.json({ code: 0, data: { access_token: mode.token, token_type: "bearer", expires_in: 3600, user: { ...mode.user, permissions: ["secret.permission"] } } });
     }
     assert.ok(url.endsWith("/me"), "Eureka must never invoke Haze logout");
-    assert.equal(options.headers.Authorization, `Bearer ${token}`);
+    assert.equal(options.headers.Authorization, `Bearer ${mode.token}`);
     return Response.json({ code: 0, data: { ...mode.user, permissions: ["secret.permission"] } });
   });
   const module = await Test.createTestingModule({
@@ -182,7 +196,7 @@ test("protected business, SSE and download routes reject missing or forged sessi
   try {
     for (const path of ["/api/private", "/api/auth/me", "/api/ask/runs/test/events", "/api/ask/runs/test/queries/query/export"]) {
       assert.equal((await f.request(path)).status, 401);
-      assert.equal((await f.request(path, { headers: { Cookie: "eureka_atlas_session=forged" } })).status, 401);
+      assert.equal((await f.request(path, { headers: { Cookie: "flarex_session=forged" } })).status, 401);
     }
     assert.equal(f.calls.length, 0);
     assert.equal((await f.request("/api/health")).status, 200);
@@ -216,7 +230,7 @@ test("cross-site login, writes and logout are rejected before touching Haze or s
   try {
     const { cookie } = await f.signIn();
     const before = f.calls.length;
-    for (const path of ["/api/auth/login", "/api/auth/logout", "/api/private"]) {
+    for (const path of ["/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/private"]) {
       const response = await f.request(path, { method: "POST", headers: { Cookie: cookie, Origin: "https://evil.example", "Content-Type": "application/json" }, body: "{}" });
       assert.equal(response.status, 403);
     }
@@ -268,6 +282,59 @@ test("logout is idempotent and revokes only the selected Eureka session even whe
     f.mode.value = "ok";
     assert.equal((await f.request("/api/auth/me", { headers: { Cookie: second.cookie } })).status, 200);
     assert.equal((await f.request("/api/auth/me", { headers: { Cookie: first.cookie } })).status, 401);
+  } finally { await f.close(); }
+});
+
+test("refresh renews the Haze token and extends session expiry in place without leaking tokens", async () => {
+  const f = await fixture();
+  try {
+    const { cookie } = await f.signIn();
+    const rowBefore = [...f.records.values()][0];
+    rowBefore.expiresAt = new Date(Date.now() + 60_000);
+    const response = await f.request("/api/auth/refresh", { method: "POST", headers: { Cookie: cookie, Origin: "https://atlas.example" } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const body = await response.json();
+    assert.deepEqual(body, { user: profile, expires_in: 3600 });
+    assert.equal(JSON.stringify(body).includes(f.mode.token), false);
+    const setCookie = response.headers.get("set-cookie");
+    assert.ok(setCookie.startsWith(cookie + ";"));
+    assert.match(setCookie, /Max-Age=359\d|Max-Age=3600/);
+    assert.equal(f.records.size, 1);
+    const rowAfter = [...f.records.values()][0];
+    assert.equal(f.crypto.decrypt(rowAfter.tokenEncrypted), f.mode.token);
+    assert.ok(rowAfter.expiresAt.getTime() > Date.now() + 3_500_000);
+    assert.equal((await f.request("/api/auth/me", { headers: { Cookie: cookie } })).status, 200);
+  } finally { await f.close(); }
+});
+
+test("refresh clears expired or revoked sessions, preserves sessions on Haze outage, and never resurrects logged-out sessions", async () => {
+  const f = await fixture();
+  try {
+    assert.equal((await f.request("/api/auth/refresh", { method: "POST", headers: { Origin: "https://atlas.example" } })).status, 401);
+    for (const scenario of ["expired", "revoked", "disabled"]) {
+      f.mode.value = "ok";
+      const { cookie } = await f.signIn();
+      if (scenario === "expired") [...f.records.values()][0].expiresAt = new Date(0);
+      else f.mode.value = scenario;
+      const response = await f.request("/api/auth/refresh", { method: "POST", headers: { Cookie: cookie, Origin: "https://atlas.example" } });
+      assert.equal(response.status, 401);
+      assert.equal(f.records.size, 0);
+      assert.match(response.headers.get("set-cookie"), /Expires=Thu, 01 Jan 1970/);
+    }
+    f.mode.value = "ok";
+    const { cookie } = await f.signIn();
+    f.mode.value = "timeout";
+    const outage = await f.request("/api/auth/refresh", { method: "POST", headers: { Cookie: cookie, Origin: "https://atlas.example" } });
+    assert.equal(outage.status, 503);
+    assert.equal(f.records.size, 1);
+    assert.equal(outage.headers.get("set-cookie"), null);
+    f.mode.value = "ok";
+    f.mode.onRefresh = async () => { f.records.clear(); };
+    const raced = await f.request("/api/auth/refresh", { method: "POST", headers: { Cookie: cookie, Origin: "https://atlas.example" } });
+    assert.equal(raced.status, 401);
+    assert.equal(f.records.size, 0);
+    assert.match(raced.headers.get("set-cookie"), /Expires=Thu, 01 Jan 1970/);
   } finally { await f.close(); }
 });
 

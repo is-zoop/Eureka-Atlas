@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from "@nestjs/common";
-import type { SavedDataQueryConfig } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import type { SavedDataQueryConfig } from "@flarex/types" with { "resolution-mode": "import" };
 import type { AuthRequest } from "../auth/auth.types";
 import { requestMemberNo } from "../auth/member-no";
 import { SavedDataQueryService } from "./saved-data-query.service";

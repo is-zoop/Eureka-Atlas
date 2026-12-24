@@ -1,5 +1,5 @@
 {
-  "name": "@eureka-atlas/result-format",
+  "name": "@flarex/result-format",
   "version": "0.1.0",
   "private": true,
   "main": "./dist/index.js",

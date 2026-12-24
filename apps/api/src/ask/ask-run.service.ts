@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Pi Agent and persisted protocol messages are ESM runtime values. */
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit } from "@nestjs/common";
-import { AskRunStatus, Prisma, QueryExecutionStatus, prisma } from "@eureka-atlas/database";
-import type { AskProcessingStep, AskClarificationRequest, AskConditionChanges, AskCursorPage, AskThinkingLevel, AskRun, AskRunCreateRequest, AskSavedQueryResult, AskSession, AskSessionCreateRequest, AskSessionUpdateRequest, DimensionValuesRequest, QueryExecution, QueryRequest, SemanticPackage } from "@eureka-atlas/types" with { "resolution-mode": "import" };
+import { AskRunStatus, Prisma, QueryExecutionStatus, prisma } from "@flarex/database";
+import type { AskProcessingStep, AskClarificationRequest, AskConditionChanges, AskCursorPage, AskThinkingLevel, AskRun, AskRunCreateRequest, AskSavedQueryResult, AskSession, AskSessionCreateRequest, AskSessionUpdateRequest, DimensionValuesRequest, QueryExecution, QueryRequest, SemanticPackage } from "@flarex/types" with { "resolution-mode": "import" };
 import { requireMemberNo } from "../auth/member-no";
 import { searchSemanticPackages } from "../semantic/semantic-asset-search";
 import { ModelConfigService } from "../model-config/model-config.service";
@@ -385,13 +385,14 @@ export class AskRunService implements OnModuleInit {
       const run = await prisma.askRun.findUniqueOrThrow({ where: { id: runId } });
       return { run, scope: await this.scopeService.resolve(run.tableIds, includePackages) };
     };
-    const freshPackage = async (tableId: string) => {
+    const freshContext = async (tableId: string) => {
       const { run, scope } = await scopeFor(false);
       const pkg = await this.scopeService.package(scope, tableId);
       const versions = run.packageVersions as Record<string, string>;
       if (versions[tableId] && versions[tableId] !== pkg.content_version) throw new BadRequestException("该表的正式语义已更新，请先重新读取语义并确认口径");
-      return pkg;
+      return { pkg, scope, versions };
     };
+    const freshPackage = async (tableId: string) => (await freshContext(tableId)).pkg;
     return [
       { name: "present_query_results", description: "选择最终查询结果，默认展示表格。仅当当前用户问题明确要求生成或修改图表时才提供 charts；否则省略 charts 或传空数组。查询趋势、对比、同比、环比、排行、占比不等于要求图表；上一轮的绘图意图不自动沿用，明确要求不画图时不提供 charts。图表类型：line 折线图、bar 柱状图、pie 饼图。x_column 和 y_columns 为查询结果 columns 的零基列索引，不是字段 ID；只能引用本轮已保存且已选入 query_ids 的指标查询。横轴分类必须唯一，不自行汇总；同图指标单位一致。饼图单指标、非负、最多 20 个分类。图表使用全部已保存行，不能提供 HTML 或自造数据。纯文字回答可传空数组。", parameters: Type.Object({ query_ids: Type.Array(Type.String()), charts: Type.Optional(Type.Array(Type.Object({ query_id: Type.String(), type: Type.Union([Type.Literal("line"), Type.Literal("bar"), Type.Literal("pie")]), title: Type.String({ minLength: 1, maxLength: 120 }), x_column: Type.Integer({ minimum: 0 }), y_columns: Type.Array(Type.Integer({ minimum: 0 }), { minItems: 1, maxItems: 4 }) }), { maxItems: 4 })) }), execute: async (_: string, input: any) => {
         const ids = [...new Set(asStringList(input.query_ids))];
@@ -400,10 +401,43 @@ export class AskRunService implements OnModuleInit {
         const charts = validateCharts(input.charts, ids, saved.map((item) => item.snapshot as unknown as AskSavedQueryResult));
         return textResult({ query_ids: ids, charts });
       } },
-      { name: "search_semantic_assets", description: "在本次已选表内按业务词、指标和维度搜索正式语义资产。", parameters: searchParameters, execute: async (_: string, input: any) => { const { scope } = await scopeFor(); const domains = scopeDataDomains(scope.packages.values()); if (input.data_domain && !domains.includes(input.data_domain)) throw new BadRequestException("数据域不在当前可查询表中；请使用真实数据域或省略 data_domain。"); const result = searchSemanticPackages([...scope.packages.values()], input); await this.events.publish(runId, "progress", { step: "搜索语义资产", total: result.total }); return textResult(result); } },
-      { name: "get_semantic_package", description: "读取某张候选表的正式语义 Package。table_id 必须来自搜索结果或已选表。", parameters: Type.Object({ table_id: Type.String() }), execute: async (_: string, input: any) => { const { run, scope } = await scopeFor(false); const pkg = await this.scopeService.package(scope, string(input.table_id)); await prisma.askRun.update({ where: { id: runId }, data: { packageVersions: { ...(run.packageVersions as object), [pkg.table.id]: pkg.content_version } as Prisma.InputJsonValue } }); await this.events.publish(runId, "progress", { step: "读取正式语义", table_id: pkg.table.id }); return textResult(pkg); } },
+      { name: "search_semantic_assets", description: "在已选表内搜索正式语义，并识别主表指标可用的直接关联维度。维度命中的 table_id 表示所属右表。", parameters: searchParameters, execute: async (_: string, input: any) => { const { scope } = await scopeFor(); const domains = scopeDataDomains(scope.packages.values()); if (input.data_domain && !domains.includes(input.data_domain)) throw new BadRequestException("数据域不在当前可查询表中；请使用真实数据域或省略 data_domain。"); const result = searchSemanticPackages([...scope.packages.values()], input, true); await this.events.publish(runId, "progress", { step: "搜索语义资产", total: result.total }); return textResult(result); } },
+      {
+        name: "get_semantic_package",
+        description: "读取候选表的正式语义 Package 和当前选数内的已发布关联。table_id 必须来自搜索结果或已选表。",
+        parameters: Type.Object({ table_id: Type.String() }),
+        execute: async (_: string, input: any) => {
+          const { scope } = await scopeFor(false);
+          const pkg = await this.scopeService.package(scope, string(input.table_id));
+          await prisma.$executeRaw`UPDATE "ask_run"
+            SET "packageVersions" = "packageVersions" || jsonb_build_object(${pkg.table.id}::text, ${pkg.content_version}::text)
+            WHERE id = ${runId}`;
+          await this.events.publish(runId, "progress", { step: "读取正式语义", table_id: pkg.table.id });
+          return textResult({ ...pkg, relationships: pkg.relationships.filter((relation) => scope.tableIds.includes(relation.targetTableId)) });
+        },
+      },
       { name: "get_dimension_values", description: "查询已开启候选值的维度真实取值，用于消除名称歧义。", parameters: queryParameters.dimensionValues, execute: async (_: string, input: any) => { const pkg = await freshPackage(string(input.table_id)); const request = { ...input, idempotency_key: `${runId}:dimension:${live.guard.totalTools}`, table_id: string(input.table_id), field_id: string(input.field_id), keyword: string(input.keyword) || undefined, limit: Number(input.limit) || 50 } as DimensionValuesRequest; const execution = await this.queries.dimensionValuesPackage(memberNo, pkg, request); await this.linkQuery(runId, execution.id); const done = await this.waitForQuery(memberNo, runId, execution.id, live.abort.signal); await this.saveResult(memberNo, runId, pkg, request, done); return textResult(this.querySummary(done)); } },
-      { name: "query_data", description: "按正式语义执行一张表的聚合、分组、趋势或排行查询。只能提交字段和指标 ID，不能提交 SQL。", parameters: queryParameters.query, execute: async (_: string, input: any) => { const pkg = await freshPackage(string(input.table_id)); const request = { ...input, idempotency_key: `${runId}:query:${live.guard.totalTools}`, table_id: string(input.table_id) } as QueryRequest; const execution = await this.queries.submitPackage(memberNo, pkg, request); await this.linkQuery(runId, execution.id); await this.events.publish(runId, "progress", { step: "执行数据查询", query_id: execution.id }); const done = await this.waitForQuery(memberNo, runId, execution.id, live.abort.signal); await this.saveResult(memberNo, runId, pkg, request, done); return textResult(this.querySummary(done)); } },
+      {
+        name: "query_data",
+        description: "按正式语义聚合主表指标。可以使用已选直接关联右表的维度和筛选字段，由服务生成 JOIN。只提交正式字段或指标 ID。",
+        parameters: queryParameters.query,
+        execute: async (_: string, input: any) => {
+          const { pkg, scope, versions } = await freshContext(string(input.table_id));
+          const request = { ...input, idempotency_key: `${runId}:query:${live.guard.totalTools}`, table_id: pkg.table.id } as QueryRequest;
+          const plan = await this.queries.planRelationships(pkg, request, scope.tableIds, versions);
+          live.abort.signal.throwIfAborted();
+          const execution = await this.queries.submitPackage(memberNo, pkg, request, undefined, plan);
+          const joinedTables = plan?.targets.map(({ target, snapshot }) => ({
+            table_id: target.table.id, business_name: target.table.business_name, physical_name: target.table.name,
+            content_version: target.content_version, snapshot_date: snapshot,
+          }));
+          await this.linkQuery(runId, execution.id);
+          await this.events.publish(runId, "progress", { step: "执行数据查询", query_id: execution.id });
+          const done = await this.waitForQuery(memberNo, runId, execution.id, live.abort.signal);
+          await this.saveResult(memberNo, runId, pkg, request, done, joinedTables);
+          return textResult({ ...this.querySummary(done), ...(joinedTables ? { joined_tables: joinedTables } : {}) });
+        },
+      },
       {
         name: "request_clarification",
         description: "信息不唯一时提出一个清晰的问题，停止并等待用户确认。必须指定 selection_mode 和 options；互斥选项 single，可合并选项 multiple，混合条件拆成连续问题。每项用简短 summary 和解释范围差异的 description，不臆造表、指标或日期；纯文字澄清用空 options。用户可以选择、输入自己的回答或同时补充。",
@@ -424,13 +458,13 @@ export class AskRunService implements OnModuleInit {
 
   private async linkQuery(runId: string, queryExecutionId: string) { await prisma.askRunQuery.upsert({ where: { queryExecutionId }, create: { askRunId: runId, queryExecutionId }, update: {} }); }
 
-  private async saveResult(memberNo: string, runId: string, pkg: SemanticPackage, request: QueryRequest | DimensionValuesRequest, execution: QueryExecution) {
+  private async saveResult(memberNo: string, runId: string, pkg: SemanticPackage, request: QueryRequest | DimensionValuesRequest, execution: QueryExecution, joinedTables?: AskSavedQueryResult["joined_tables"]) {
     await this.assertRunOwnership(memberNo, runId);
     await this.queries.assertOwnership(memberNo, execution.id);
     if (!execution.result) throw new BadRequestException("查询结果未返回，无法保存到会话");
     const run = await prisma.askRun.findUniqueOrThrow({ where: { id: runId } });
     const changes = await this.conditionChanges(run.askSessionId, request);
-    const snapshot: AskSavedQueryResult = { query_id: execution.id, execution, source: { business_name: pkg.table.business_name, physical_name: pkg.table.name, project: pkg.source.project, catalog: pkg.source.catalog, schema: pkg.source.schema }, query_definition: request, condition_changes: changes, saved_at: new Date().toISOString() };
+    const snapshot: AskSavedQueryResult = { query_id: execution.id, execution, source: { business_name: pkg.table.business_name, physical_name: pkg.table.name, project: pkg.source.project, catalog: pkg.source.catalog, schema: pkg.source.schema }, ...(joinedTables ? { joined_tables: joinedTables } : {}), query_definition: request, condition_changes: changes, saved_at: new Date().toISOString() };
     await prisma.$transaction(async (tx) => {
       await tx.askSavedQueryResult.upsert({ where: { queryExecutionId: execution.id }, create: { askSessionId: run.askSessionId!, askRunId: runId, queryExecutionId: execution.id, snapshot: snapshot as unknown as Prisma.InputJsonValue }, update: {} });
       await tx.askRun.update({ where: { id: runId }, data: { queryDefinition: request as Prisma.InputJsonValue, conditionChanges: changes as unknown as Prisma.InputJsonValue } });

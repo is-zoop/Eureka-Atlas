@@ -50,11 +50,13 @@ function fixture(initialPath = "/assets/tables") {
   const api = async (url, options) => {
     calls.push({ url, options });
     if (/\/semantic\/(metrics|dimensions)\/[^?]+$/.test(url)) return { sources: [{ table: { id: "T", name: "orders", project: "dw" }, field: "amount" }] };
-    const page = Number(new URL(url, "http://api").searchParams.get("page") || 1);
-    const items = url.startsWith("/metadata")
-      ? [{ id: "T", name: "orders", type: "MANAGED_TABLE", comment: "原始注释", businessName: "订单", businessDescription: "描述", space: "dw", columnCount: 2, updatedAt: "2026-10-09", governanceStatus: "COMPLETED", hasPackage: false }]
+    const params = new URL(url, "http://api").searchParams;
+    const page = Number(params.get("page") || 1);
+    const assets = url.startsWith("/metadata");
+    const items = assets
+      ? [{ id: "T", name: "orders", type: params.get("type") === "VIEW" ? "VIEW" : "TABLE", comment: "原始注释", businessName: "订单", businessDescription: "描述", space: "dw", columnCount: 2, updatedAt: "2026-10-09T00:00:00.000Z", storageBytes: "1048576", governanceStatus: "COMPLETED", hasPackage: false }]
       : [{ id: "M", name: "销售额", description: "说明", aliases: ["GMV"], type: "DERIVED", unit: "元", sourceCount: 1, editStatus: "EDITED" }];
-    return { items, total: 100, page, totalPages: 5, filters: { spaces: ["dw"], sources: [], types: ["DERIVED"], dataSources: ["dw"] } };
+    return { items, total: 100, page, totalPages: 5, filters: { spaces: ["dw"], sources: [], types: assets ? ["TABLE", "VIEW"] : ["DERIVED"], maintainers: ["周明"] } };
   };
   function load(relative) {
     const filename = path.resolve(__dirname, relative);
@@ -63,9 +65,10 @@ function fixture(initialPath = "/assets/tables") {
     const mod = { exports: {} };
     const localRequire = name => {
       if (name === "react") return react;
-      if (name === "react/jsx-runtime" || name === "@eureka-atlas/types") return require(name);
+      if (name === "react/jsx-runtime" || name === "@flarex/types") return require(name);
       if (name === "next/link") return { __esModule: true, default: "Link" };
       if (name === "next/navigation") return { usePathname: () => location.pathname, useRouter: () => router, useSearchParams: () => location.searchParams };
+      if (name === "@/lib/storage") return load("../lib/storage.ts");
       if (name === "@/lib/api") return { api };
       if (name === "@/lib/auth") return { useAuth: () => ({ user: { role_code: "ADMIN" } }) };
       if (name === "@/lib/use-list-view") return load("../lib/use-list-view.ts");
@@ -106,20 +109,85 @@ const filters = tree => flatten(tree).filter(node => node.type === "Combobox");
 const search = tree => flatten(tree).find(node => node.type === "InputGroupInput");
 const button = (tree, label) => flatten(tree).find(node => node.type === "Button" && text(node) === label);
 
+test("asset rows and object type filter share the physical table and view labels", async () => {
+  const f = fixture();
+  const page = f.page("assets");
+  let tree = page.render(); await f.settle(); tree = page.render();
+  assert.ok(flatten(tree).some(node => node.type === "TableCell" && text(node) === "物理表"));
+  filters(tree)[0].props.onValueChange("type");
+  tree = page.render();
+  assert.deepEqual(filters(tree)[1].props.options, [
+    { value: "", label: "全部类型" }, { value: "TABLE", label: "物理表" }, { value: "VIEW", label: "视图表" },
+  ]);
+  filters(tree)[1].props.onValueChange("VIEW");
+  tree = page.render(); await f.settle(); tree = page.render();
+  assert.equal(f.calls.at(-1).url, "/metadata/tables?type=VIEW");
+  assert.ok(flatten(tree).some(node => node.type === "TableCell" && text(node) === "视图表"));
+  page.unmount();
+});
+
+test("asset list shows a single update timestamp and switches sorting from the first page", async () => {
+  const f = fixture();
+  const page = f.page("assets");
+  let tree = page.render(); await f.settle(); tree = page.render();
+  assert.match(text(tree), /1 MiB/);
+  assert.deepEqual(flatten(tree).filter(node => node.type === "time").map(node => node.props.dateTime), ["2026-10-09T00:00:00.000Z"]);
+  button(tree, "下一页").props.onClick();
+  tree = page.render(); await f.settle(); tree = page.render();
+  assert.match(f.calls.at(-1).url, /page=2/);
+  button(tree, "存储用量").props.onClick();
+  tree = page.render();
+  assert.equal(f.calls.at(-1).url, "/metadata/tables?sortBy=storageBytes&sortDirection=desc");
+  assert.ok(flatten(tree).some(node => node.props["aria-sort"] === "descending"));
+  button(tree, "存储用量").props.onClick();
+  tree = page.render();
+  assert.equal(f.calls.at(-1).url, "/metadata/tables?sortBy=storageBytes&sortDirection=asc");
+  assert.ok(flatten(tree).some(node => node.props["aria-sort"] === "ascending"));
+  button(tree, "更新时间").props.onClick();
+  tree = page.render();
+  assert.equal(f.calls.at(-1).url, "/metadata/tables?sortBy=updatedAt&sortDirection=desc");
+  assert.deepEqual(flatten(tree).filter(node => node.props["aria-sort"]).map(node => text(node)), ["更新时间"]);
+  page.unmount();
+});
+
+for (const key of ["metrics", "dimensions"]) {
+  test(`${key} list switches sorting from the first page like assets`, async () => {
+    const f = fixture(fixturePath(key));
+    const page = f.page(key);
+    let tree = page.render(); await f.settle(); tree = page.render();
+    button(tree, "下一页").props.onClick();
+    tree = page.render(); await f.settle(); tree = page.render();
+    assert.match(f.calls.at(-1).url, /page=2/);
+    button(tree, "关联表数量").props.onClick();
+    tree = page.render();
+    assert.equal(f.calls.at(-1).url, `/semantic/${key}?sortBy=sourceCount&sortDirection=desc`);
+    assert.ok(flatten(tree).some(node => node.props["aria-sort"] === "descending"));
+    button(tree, "关联表数量").props.onClick();
+    tree = page.render();
+    assert.equal(f.calls.at(-1).url, `/semantic/${key}?sortBy=sourceCount&sortDirection=asc`);
+    assert.ok(flatten(tree).some(node => node.props["aria-sort"] === "ascending"));
+    button(tree, "维护时间").props.onClick();
+    tree = page.render();
+    assert.equal(f.calls.at(-1).url, `/semantic/${key}?sortBy=editedAt&sortDirection=desc`);
+    assert.deepEqual(flatten(tree).filter(node => node.props["aria-sort"]).map(node => text(node)), ["维护时间"]);
+    page.unmount();
+  });
+}
+
 for (const key of ["assets", "metrics", "dimensions"]) {
   test(`${key} keeps search, filter field, values, pagination and expansion across sidebar/detail/back navigation`, async () => {
     const f = fixture(fixturePath(key));
     let page = f.page(key), tree = page.render();
     await f.settle(); tree = page.render();
     search(tree).props.onChange({ target: { value: "订单" } });
-    filters(tree)[0].props.onValueChange(key === "assets" ? "governanceStatus" : "dataSource");
+    filters(tree)[0].props.onValueChange(key === "assets" ? "governanceStatus" : "maintainer");
     tree = page.render();
-    filters(tree)[1].props.onValueChange(key === "assets" ? "COMPLETED" : "dw");
+    filters(tree)[1].props.onValueChange(key === "assets" ? "COMPLETED" : "周明");
     f.flushSearch(); tree = page.render(); await f.settle(); tree = page.render();
     button(tree, "下一页").props.onClick();
     tree = page.render(); await f.settle(); tree = page.render();
     if (key !== "assets") {
-      flatten(tree).find(node => node.type === "Button" && node.props.size === "icon-sm").props.onClick();
+      flatten(tree).find(node => node.type === "button" && typeof node.props["aria-expanded"] === "boolean").props.onClick();
       tree = page.render();
     }
     const selected = f.store.getListView(key);
@@ -133,7 +201,7 @@ for (const key of ["assets", "metrics", "dimensions"]) {
     page = f.page(key); tree = page.render(); await f.settle(); tree = page.render();
     assert.equal(search(tree).props.value, "订单");
     assert.equal(filters(tree)[0].props.value, selected.field);
-    assert.equal(filters(tree)[1].props.value, key === "assets" ? "COMPLETED" : "dw");
+    assert.equal(filters(tree)[1].props.value, key === "assets" ? "COMPLETED" : "周明");
     assert.equal(f.store.getListView(key), selected);
     assert.ok(f.calls.some(call => call.url.includes("page=2")));
     assert.equal(new URL(f.url, "http://localhost").searchParams.get("page"), "2");
@@ -184,7 +252,7 @@ for (const key of ["assets", "metrics", "dimensions"]) {
     assert.equal(f.calls[0].url.includes("?"), false);
     search(tree).props.onChange({ target: { value: "pending" } }); tree = page.render();
     if (key !== "assets") {
-      flatten(tree).find(node => node.type === "Button" && node.props.size === "icon-sm").props.onClick();
+      flatten(tree).find(node => node.type === "button" && typeof node.props["aria-expanded"] === "boolean").props.onClick();
       tree = page.render();
     }
     button(tree, "重置筛选").props.onClick(); tree = page.render(); f.flushSearch();

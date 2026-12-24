@@ -1,4 +1,4 @@
-const {Test}=require('@nestjs/testing'),{APP_GUARD}=require('@nestjs/core'),{prisma}=require('@eureka-atlas/database');
+const {Test}=require('@nestjs/testing'),{APP_GUARD}=require('@nestjs/core'),{prisma}=require('@flarex/database');
 const {createExternalFixture,nativeFetch}=require('./external-fixture');
 const {AuthGuard}=require('../../dist/auth/auth.guard'),{AuthService}=require('../../dist/auth/auth.service');
 const {CredentialCryptoService}=require('../../dist/datasource/credential-crypto.service');

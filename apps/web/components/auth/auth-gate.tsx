@@ -2,12 +2,12 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { canAccessPage } from "@eureka-atlas/types";
+import { canAccessPage } from "@flarex/types";
 import { CircleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { usePathname, useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
-import { clearAuth, refreshAuth, useAuth, watchAuthChanges } from "@/lib/auth";
+import { clearAuth, refreshAuth, startSessionRenewal, useAuth, watchAuthChanges } from "@/lib/auth";
 import { AUTH_REVALIDATE_EVENT, AUTH_UNAUTHORIZED_EVENT } from "@/lib/api";
 import { loginDestination, loginLocation } from "@/lib/login-location";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isAgentSelector) return;
     const stopWatching = watchAuthChanges();
+    const stopRenewal = startSessionRenewal();
     const refresh = () => { void refreshAuth(); };
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
@@ -31,6 +32,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     refresh();
     return () => {
       stopWatching();
+      stopRenewal();
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", refresh);
       window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, clearAuth);

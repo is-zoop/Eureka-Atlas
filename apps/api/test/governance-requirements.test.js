@@ -4,11 +4,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { SemanticReferenceService } = require("../dist/governance/semantic-reference.service");
 const { HttpException, BadRequestException } = require("@nestjs/common");
-const { prisma } = require("@eureka-atlas/database");
+const { prisma } = require("@flarex/database");
 const { GovernanceAiService } = require("../dist/governance/governance-ai.service");
 const { MetricFormulaService } = require("../dist/governance/metric-formula.service");
 const { GovernanceGenerationService, generationErrorMessage } = require("../dist/governance/governance-generation.service");
-const { DEFAULT_AI_SYSTEM_PROMPT } = require("../dist/governance/ai-prompt");
+const { DEFAULT_AI_SYSTEM_PROMPT, AI_METRIC_FORMULA_POLICY } = require("../dist/governance/ai-prompt");
 
 const reference = "# 订单业务\n| 物理字段 | 名称 | 单位 |\n| pay_amt | 支付金额 | 元 |\n| shop_id | 店铺编号 | |\n\n计算指标：总支付金额，公式 SUM(pay_amt)，单位元。";
 const result = () => ({
@@ -42,6 +42,11 @@ test("Markdown is the naming and business-contract authority even with a custom 
   assert.equal(payload.supplementary_business_reference, reference);
   assert.match(payload.required_response_contract.table, /permission_column_name 和 permission_relation 为可选项/);
   assert.match(DEFAULT_AI_SYSTEM_PROMPT, /名称必须逐字采用原文/);
+  assert.ok(DEFAULT_AI_SYSTEM_PROMPT.includes(AI_METRIC_FORMULA_POLICY));
+  assert.ok(prompt.system.includes("用户自定义系统提示词"));
+  assert.ok(prompt.system.includes(AI_METRIC_FORMULA_POLICY));
+  assert.ok(payload.required_response_contract.metrics.includes(AI_METRIC_FORMULA_POLICY));
+  assert.match(prompt.system, /全部不合规时 metrics 返回 \[\]/);
 });
 
 test("document names, units and formula are retained rather than being replaced by historical names", () => {
@@ -214,11 +219,14 @@ test("missing Markdown mappings use historical names, while unsubstantiated unit
   });
 });
 
-test("inferred calculations still pass formula safety checks before saving", async () => {
+test("unsafe optional metrics are skipped while valid table and field suggestions are saved", async () => {
   const generated = result(); generated.metrics[0] = { name: "推导指标", formula: "SELECT * FROM other_table" };
   await markdownPipeline(contractResult(), generated, async ({ execute, saved }) => {
-    await assert.rejects(execute, /SQL|SELECT|公式|表达式/i);
-    assert.equal(saved.started, undefined);
+    await execute();
+    assert.equal(saved.started, true);
+    assert.equal(saved.table.create.businessName, "订单业务");
+    assert.equal(saved.columns.length, 2);
+    assert.equal(saved.metrics, undefined);
   });
 });
 
@@ -311,4 +319,169 @@ test("escaped business names and metric formulas are normalized before applying 
     assert.equal(saved.columns[0].aggregation, "SUM");
     assert.equal(saved.metrics[0].formula, "SUM(pay_amt)");
   }, { markdown });
+});
+
+test("AI formulas are cleaned before validation rather than discarded just for backticks", () => {
+  const service = new GovernanceAiService({});
+  for (const [formula, expected] of [
+    ["`SUM(pay_amt)`", "SUM(pay_amt)"], ["SUM(`pay_amt`)", "SUM(pay_amt)"],
+    ["`SUM(`pay_amt`) / NULLIF(SUM(`shop_id`), 0)`", "SUM(pay_amt) / NULLIF(SUM(shop_id), 0)"],
+    ["```sql\nSUM(pay_amt)\n```", "SUM(pay_amt)"], ["SUM(`pay_amt/shop_id`)", "SUM(pay_amt/shop_id)"],
+  ]) {
+    const generated = result(); generated.metrics[0].formula = formula;
+    assert.equal(service.parse(JSON.stringify(generated), names, preferred, undefined).metrics[0].formula, expected, formula);
+  }
+  const generated = result();
+  generated.metrics[0].formula = "SUM(IF(shop_id IN ('店铺A', '店铺B'), pay_amt, 0))";
+  const parsed = service.parse(JSON.stringify(generated), names, preferred, undefined);
+  assert.equal(parsed.metrics[0].formula, generated.metrics[0].formula);
+});
+
+test("Markdown inline-code markers stay in evidence but are not saved as part of a formula", async () => {
+  const markdown = reference.replace("公式 SUM(pay_amt)", "公式 `SUM(pay_amt)`");
+  const contract = contractResult();
+  contract.metrics[0].evidence = "计算指标：总支付金额，公式 `SUM(pay_amt)`，单位元。";
+  await markdownPipeline(contract, result(), async ({ execute, calls, saved }) => {
+    await execute();
+    assert.match(calls[0].system, /formula 不包含 Markdown 行内代码标记和代码围栏/);
+    assert.match(calls[1].system, /禁止出现反引号/);
+    assert.equal(saved.metrics[0].formula, "SUM(pay_amt)");
+    assert.deepEqual(saved.metrics[0].dependencies, [{ meta_column_id: "0", column: "pay_amt" }]);
+  }, { markdown });
+});
+
+test("backticks from inferred output or document contracts are removed and valid metrics are saved", async () => {
+  const inferred = result();
+  inferred.metrics[0] = { name: "推导金额", formula: "SUM(`pay_amt`)" };
+  await markdownPipeline(contractResult(), inferred, async ({ execute, saved }) => {
+    await execute();
+    assert.equal(saved.started, true);
+    assert.equal(saved.columns.length, 2);
+    assert.equal(saved.metrics[0].formula, "SUM(pay_amt)");
+  });
+  const markdown = reference.replace("公式 SUM(pay_amt)", "公式 `SUM(pay_amt)`");
+  const contract = contractResult();
+  contract.metrics[0].formula = "`SUM(pay_amt)`";
+  contract.metrics[0].evidence = "计算指标：总支付金额，公式 `SUM(pay_amt)`，单位元。";
+  await markdownPipeline(contract, result(), async ({ execute, saved }) => {
+    await execute();
+    assert.equal(saved.started, true);
+    assert.equal(saved.columns.length, 2);
+    assert.equal(saved.metrics[0].formula, "SUM(pay_amt)");
+  }, { markdown });
+});
+
+test("document formulas with quoted fields still override model drift after formatting cleanup", async () => {
+  const evidence = "计算指标：总支付金额，公式 `SUM(`pay_amt`)`，单位元。";
+  const markdown = reference.replace("计算指标：总支付金额，公式 SUM(pay_amt)，单位元。", evidence);
+  const contract = contractResult();
+  contract.metrics[0] = { ...contract.metrics[0], formula: "SUM(pay_amt)", evidence };
+  const generated = result(); generated.metrics[0].formula = "SUM(pay_amt)*2";
+  await markdownPipeline(contract, generated, async ({ execute, calls, saved }) => {
+    await execute();
+    assert.equal(calls[1].user.markdown_contract.metrics[0].formula, "SUM(pay_amt)");
+    assert.equal(saved.metrics[0].formula, "SUM(pay_amt)");
+  }, { markdown });
+});
+
+test("literal backticks in string values remain unchanged in saved AI formulas", async () => {
+  const generated = result();
+  generated.metrics = [{ name: "指定店铺金额", formula: "SUM(IF(`shop_id`='a`b', `pay_amt`, 0))" }];
+  await markdownPipeline(contractResult(), generated, async ({ execute, saved }) => {
+    await execute();
+    assert.equal(saved.metrics[0].formula, "SUM(IF(shop_id='a`b', pay_amt, 0))");
+  });
+});
+
+test("malformed, blank, duplicate and invalid metrics do not discard valid metric suggestions", async () => {
+  const generated = result();
+  generated.metrics = [
+    null, 42, "not a metric", [], {}, { name: "", formula: "SUM(pay_amt)" },
+    { name: "空公式", formula: null }, { name: "数字公式", formula: 42 },
+    { name: "重复", formula: "SUM(pay_amt)" }, { name: "重复", formula: "SUM(pay_amt)*2" },
+    { name: "可修复金额", formula: "`SUM(pay_amt)`" },
+    ...["SUM(pay_amt", "SUM(missing)", "custom(pay_amt)", "SELECT pay_amt FROM other", "ROUND(1)", "IF(TRUE, SUM(pay_amt))"].map((formula, index) => ({ name: "错误" + index, formula })),
+    { name: "有效金额", formula: "SUM(pay_amt) / NULLIF(COUNT(shop_id), 0)" },
+  ];
+  await markdownPipeline(contractResult(), generated, async ({ execute, saved }) => {
+    await execute();
+    assert.equal(saved.columns.length, 2);
+    assert.deepEqual(saved.metrics.map(metric => metric.name), ["可修复金额", "有效金额"]);
+    assert.equal(saved.metrics[0].formula, "SUM(pay_amt)");
+    assert.deepEqual(saved.metrics[1].dependencies, [{ meta_column_id: "0", column: "pay_amt" }, { meta_column_id: "1", column: "shop_id" }]);
+  });
+});
+
+test("the inferred quota keeps the first five valid metrics and does not count rejected formulas or documented metrics", async () => {
+  const generated = result();
+  generated.metrics = [
+    ...Array.from({ length: 6 }, (_, index) => ({ name: "不合法" + index, formula: "SUM(missing)" })),
+    ...Array.from({ length: 6 }, (_, index) => ({ name: "推导" + index, formula: "SUM(pay_amt)" })),
+    generated.metrics[0],
+  ];
+  await markdownPipeline(contractResult(), generated, async ({ execute, saved }) => {
+    await execute();
+    assert.deepEqual(saved.metrics.map(metric => metric.name), ["推导0", "推导1", "推导2", "推导3", "推导4", "总支付金额"]);
+  });
+});
+
+test("more than five explicitly documented valid metrics can still be saved", async () => {
+  const documented = Array.from({ length: 6 }, (_, index) => ({ name: "文档指标" + index, formula: "SUM(pay_amt)", unit: null, evidence: `计算指标：文档指标${index}，公式 SUM(pay_amt)。` }));
+  const contract = { ...contractResult(), metrics: documented };
+  const generated = { ...result(), metrics: documented };
+  const markdown = reference + "\n" + documented.map(metric => metric.evidence).join("\n");
+  await markdownPipeline(contract, generated, async ({ execute, saved }) => {
+    await execute();
+    assert.equal(saved.metrics.length, 6);
+  }, { markdown });
+});
+
+test("without Markdown, reparable formulas are saved and irreparable formulas are skipped", async () => {
+  const generated = result(); generated.metrics = [{ name: "可修复", formula: "SUM(`pay_amt`)" }, { name: "错误", formula: "SUM(`missing`)" }];
+  await markdownPipeline(generated, generated, async ({ execute, saved, calls }) => {
+    await execute();
+    assert.equal(calls.length, 1);
+    assert.equal(saved.columns.length, 2);
+    assert.deepEqual(saved.metrics.map(metric => metric.formula), ["SUM(pay_amt)"]);
+  }, { markdown: "" });
+});
+
+test("missing or malformed optional metric lists are treated as empty in both extraction and generation", async () => {
+  for (const metrics of [undefined, null, {}, "not an array"]) {
+    await markdownPipeline({ ...contractResult(), metrics }, { ...result(), metrics }, async ({ execute, saved, calls }) => {
+      await execute();
+      assert.deepEqual(calls[1].user.markdown_contract.metrics, []);
+      assert.equal(saved.columns.length, 2);
+      assert.equal(saved.metrics, undefined);
+    });
+  }
+});
+
+test("unexpected validation failures are not misreported as successful generation", async () => {
+  await markdownPipeline(contractResult(), result(), async ({ service, execute, saved }) => {
+    service.formulas = { validateAndResolve() { throw new Error("validator unavailable"); } };
+    await assert.rejects(execute, /validator unavailable/);
+    assert.equal(saved.started, undefined);
+  });
+});
+
+test("the background generation completes even when every optional metric is rejected", async () => {
+  const generated = result(); generated.metrics = [{ name: "拒退率", formula: "SUM(`missing`)" }];
+  await markdownPipeline(contractResult(), generated, async ({ service, saved }) => {
+    const originalGeneration = prisma.aiGeneration, originalUpdate = prisma.governanceTask.update;
+    const generation = { id: "generation", status: "RUNNING", step: "SAVING_DRAFT", previousTaskStatus: "REVIEWING", error: null };
+    try {
+      prisma.aiGeneration = {
+        findUnique: async () => generation,
+        update: async ({ data }) => { Object.assign(generation, data); return generation; },
+      };
+      prisma.governanceTask.update = async () => ({});
+      const runner = new GovernanceGenerationService({ update: async () => ({}) }, service);
+      await runner.run("generation", "task", {}, reference);
+      assert.equal(generation.status, "COMPLETED");
+      assert.equal(generation.error, null);
+      assert.equal(saved.columns.length, 2);
+      assert.equal(saved.metrics, undefined);
+    } finally { prisma.aiGeneration = originalGeneration; prisma.governanceTask.update = originalUpdate; }
+  });
 });
